@@ -11,7 +11,7 @@
 export const config = { maxDuration: 60, api: { bodyParser: { sizeLimit: '8mb' } } };
 
 import { fanarChat, replyText, GROUNDED_FANAR_MODEL } from '@/lib/askShafy/aiChat';
-import { buildDoctorContext, decodeFirestoreFields, matchPatients } from '@/lib/askShafy/doctorContext';
+import { addDays, buildDoctorContext, decodeFirestoreFields, matchPatients, whenOf } from '@/lib/askShafy/doctorContext';
 import { planMedicalSearch, trustedSourcesFor } from '@/lib/askShafy/medicalKnowledge';
 import { analyzeFinancialData, formatFinancialSummary } from '@/lib/agents/financialAgent';
 
@@ -259,22 +259,36 @@ const andFilter = (...filters) => ({ compositeFilter: { op: 'AND', filters } });
 async function loadDoctorContext({ uid, idToken, message }) {
   const doctorReq = fetch(`${FS_BASE}/documents/doctors/${uid}`, { headers: { Authorization: `Bearer ${idToken}` } })
     .then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const [doctorDoc, p1, p2, r1, r2, a1, a2] = await Promise.all([
+  // Firestore leaves out documents that lack the orderBy field, so every ordered query is paired with
+  // an unordered one. Bookings made as date 'YYYY-MM-DD' + time (no appointmentDate) are also fetched
+  // directly for the days around today (Egypt time).
+  const today = whenOf(new Date()).key;
+  const windowDays = Array.from({ length: 30 }, (_, i) => addDays(today, i - 15));
+  const inDays = { fieldFilter: { field: { fieldPath: 'date' }, op: 'IN', value: { arrayValue: { values: windowDays.map((d) => ({ stringValue: d })) } } } };
+  const reportQueries = [['doctorUID', 'date'], ['createdBy', 'createdAt']].flatMap(([field, orderField]) => [
+    queryDocs(idToken, { collectionId: 'reports', where: fieldFilter(field, 'EQUAL', uid), orderField, limit: 300 }),
+    queryDocs(idToken, { collectionId: 'reports', where: fieldFilter(field, 'EQUAL', uid), limit: 500 }),
+  ]);
+  const apptQueries = ['doctorUID', 'doctorId'].flatMap((field) => [
+    queryDocs(idToken, { collectionId: 'appointments', where: andFilter(fieldFilter(field, 'EQUAL', uid), inDays), limit: 500 }),
+    queryDocs(idToken, { collectionId: 'appointments', where: fieldFilter(field, 'EQUAL', uid), orderField: 'appointmentDate', limit: 500 }),
+    queryDocs(idToken, { collectionId: 'appointments', where: fieldFilter(field, 'EQUAL', uid), limit: 1000 }),
+  ]);
+  const [doctorDoc, p1, p2, ...rest] = await Promise.all([
     doctorReq,
     queryDocs(idToken, { collectionId: 'patients', where: fieldFilter('registeredBy', 'EQUAL', uid), limit: 1000 }),
     queryDocs(idToken, { collectionId: 'patients', where: fieldFilter('associatedDoctors', 'ARRAY_CONTAINS', uid), limit: 1000 }),
-    queryDocs(idToken, { collectionId: 'reports', where: fieldFilter('doctorUID', 'EQUAL', uid), orderField: 'date', limit: 300 }),
-    // Prescriptions are saved as reports with createdBy instead of doctorUID.
-    queryDocs(idToken, { collectionId: 'reports', where: fieldFilter('createdBy', 'EQUAL', uid), orderField: 'createdAt', limit: 300 }),
-    queryDocs(idToken, { collectionId: 'appointments', where: fieldFilter('doctorUID', 'EQUAL', uid), orderField: 'appointmentDate', limit: 500 }),
-    queryDocs(idToken, { collectionId: 'appointments', where: fieldFilter('doctorId', 'EQUAL', uid), orderField: 'appointmentDate', limit: 500 }),
+    ...reportQueries,
+    ...apptQueries,
   ]);
-  if ([p1, p2, r1, r2, a1, a2].every((x) => x === null)) return null;
+  const reportRows = rest.slice(0, reportQueries.length);
+  const apptRows = rest.slice(reportQueries.length);
+  if ([p1, p2, ...rest].every((x) => x === null)) return null;
 
   const doctor = doctorDoc?.fields ? decodeFirestoreFields(doctorDoc.fields) : {};
   const patients = dedupe([...(p1 || []), ...(p2 || [])]);
-  let reports = dedupe([...(r1 || []), ...(r2 || [])]);
-  const appointments = dedupe([...(a1 || []), ...(a2 || [])]);
+  let reports = dedupe(reportRows.flatMap((x) => x || []));
+  const appointments = dedupe(apptRows.flatMap((x) => x || []));
 
   // A named patient may be older than the latest reports: fetch their own reports too.
   const ids = matchPatients(message, { patients, reports, appointments }).map((m) => m.id).filter(Boolean);
