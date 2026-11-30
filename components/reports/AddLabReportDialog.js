@@ -43,7 +43,7 @@ import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 
 import { useAuth } from '@/providers/AuthProvider';
-import { db, storage } from '@/lib/firebase';
+import { auth, db, storage } from '@/lib/firebase';
 import {
   addDoc,
   collection,
@@ -355,10 +355,13 @@ Keep values faithful to the source; if unknown, use empty string.
 OCR text:
 """${ocrText || ''}"""`);
 
+      const token = await auth.currentUser?.getIdToken();
       const r = await fetch('/api/ask-shafy', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({
+          use_server_context: false,
+          enable_rag: false,
           message: prompt,
           // If you want to also send the photo, you can include a dataURL here:
           // images: imageDataURL ? [imageDataURL] : [],

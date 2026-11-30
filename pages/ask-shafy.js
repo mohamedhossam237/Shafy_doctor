@@ -16,6 +16,7 @@ export default function AskShafyPage() {
     if (q.lang) return String(q.lang).toLowerCase().startsWith('ar');
     return true;
   }, [router.query]);
+  const initialQuestion = typeof router.query?.q === 'string' ? router.query.q : '';
 
   return (
     <AppLayout
@@ -28,7 +29,7 @@ export default function AskShafyPage() {
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
         {/* Physio-Matched Luxury Hero Shell in Royal Sapphire */}
-        <div className="shafy-hero-shell" style={{ padding: '26px 28px' }}>
+        <div className="shafy-hero-shell" style={{ padding: '18px 24px' }}>
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
             spacing={2.5}
@@ -62,8 +63,8 @@ export default function AskShafyPage() {
                 </Stack>
                 <Typography variant="body2" sx={{ color: '#dbeafe', mt: 0.5, fontWeight: 600 }}>
                   {isArabic
-                    ? 'اسأل أي شيء عن مرضاك، التشخيصات، الأدوية، التقارير، وجدول مواعيدك اليومي'
-                    : 'Ask anything about your patients, diagnoses, prescriptions, reports, and schedule'}
+                    ? 'متصل بملفات مرضاك ومواعيدك وتقاريرك، وبيجاوب الأسئلة الطبية من مصادر موثوقة'
+                    : 'Connected to your patients, appointments and reports — medical answers cite trusted sources'}
                 </Typography>
               </Box>
             </Stack>
@@ -84,14 +85,14 @@ export default function AskShafyPage() {
               }}
             >
               <VerifiedRoundedIcon sx={{ fontSize: 15 }} />
-              <span>{isArabic ? 'متصل بملفات العيادة' : 'Live Clinic Context'}</span>
+              <span>MedlinePlus · PubMed · FDA</span>
             </div>
           </Stack>
         </div>
 
         {/* Chat Interface inside Glass Panel */}
-        <div className="glass-panel" style={{ padding: '16px', overflow: 'hidden' }}>
-          <AskShafyChat isArabic={isArabic} />
+        <div className="glass-panel" style={{ padding: '14px', overflow: 'hidden' }}>
+          <AskShafyChat lang={isArabic ? 'ar' : 'en'} initialQuestion={initialQuestion} />
         </div>
       </div>
     </AppLayout>

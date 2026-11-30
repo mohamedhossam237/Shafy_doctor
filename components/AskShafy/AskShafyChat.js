@@ -3,1004 +3,575 @@
 
 import * as React from 'react';
 import {
-  Alert, Avatar, Box, Button, IconButton, InputAdornment, Paper, Snackbar,
-  Stack, TextField, Tooltip, Typography, useTheme,
+  Alert, Avatar, Box, Button, Chip, CircularProgress, IconButton, Paper, Snackbar,
+  Stack, TextField, Tooltip, Typography, alpha,
 } from '@mui/material';
-import { alpha } from '@mui/material/styles';
-import SendIcon from '@mui/icons-material/Send';
-import ImageIcon from '@mui/icons-material/Image';
-import PersonIcon from '@mui/icons-material/Person';
-import MicIcon from '@mui/icons-material/Mic';
-import MicOffIcon from '@mui/icons-material/MicOff';
-import VolumeUpIcon from '@mui/icons-material/VolumeUp';
-import VolumeOffIcon from '@mui/icons-material/VolumeOff';
-import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import PauseIcon from '@mui/icons-material/Pause';
-import CheckIcon from '@mui/icons-material/Check';
+import SendRoundedIcon from '@mui/icons-material/SendRounded';
+import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
+import MicRoundedIcon from '@mui/icons-material/MicRounded';
+import StopRoundedIcon from '@mui/icons-material/StopRounded';
+import VolumeUpRoundedIcon from '@mui/icons-material/VolumeUpRounded';
+import VolumeOffRoundedIcon from '@mui/icons-material/VolumeOffRounded';
+import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
+import PauseRoundedIcon from '@mui/icons-material/PauseRounded';
+import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
+import AddCommentRoundedIcon from '@mui/icons-material/AddCommentRounded';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import StorageRoundedIcon from '@mui/icons-material/StorageRounded';
+import VerifiedUserRoundedIcon from '@mui/icons-material/VerifiedUserRounded';
+import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
+import EventNoteRoundedIcon from '@mui/icons-material/EventNoteRounded';
+import MedicalServicesRoundedIcon from '@mui/icons-material/MedicalServicesRounded';
+import ChatRoundedIcon from '@mui/icons-material/ChatRounded';
+import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
+import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 
-import { auth, db } from '@/lib/firebase';
+import { auth } from '@/lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
-import { doc, onSnapshot, collection, query, where, orderBy, limit } from 'firebase/firestore';
+import ChatMarkdown, { dirOf } from './ChatMarkdown';
 
-/* ---------------- helpers ---------------- */
-const asDate = (v) => {
-  if (!v) return null;
-  if (v instanceof Date) return v;
-  if (v?.toDate) try { return v.toDate(); } catch { }
-  if (typeof v === 'object' && 'seconds' in v) return new Date(v.seconds * 1000);
-  const d = new Date(v);
-  return isNaN(d.getTime()) ? null : d;
-};
+const SUGGESTIONS = [
+  {
+    icon: EventNoteRoundedIcon, en: 'Your clinic', ar: 'عيادتك',
+    items: [
+      { en: 'Summarize my day: today\'s appointments and anything I should watch', ar: 'لخّص يومي: مواعيد النهارده وأي حاجة محتاج أنتبه لها' },
+      { en: 'Which patients have abnormal lab results this month?', ar: 'مين من المرضى عنده نتائج تحاليل غير طبيعية الشهر ده؟' },
+      { en: 'What are my most common diagnoses and prescriptions?', ar: 'إيه أكتر التشخيصات والأدوية اللي بكتبها؟' },
+      { en: 'How much did I earn this month?', ar: 'دخلي كام الشهر ده؟' },
+    ],
+  },
+  {
+    icon: MedicalServicesRoundedIcon, en: 'Medical questions', ar: 'أسئلة طبية',
+    items: [
+      { en: 'First-line treatment for type 2 diabetes with hypertension', ar: 'العلاج الأول لمريض سكر من النوع التاني وعنده ضغط' },
+      { en: 'Metformin dosing and contraindications', ar: 'جرعة الميتفورمين وموانع استخدامه' },
+      { en: 'Red flags for headache in adults', ar: 'العلامات الخطيرة في الصداع عند الكبار' },
+    ],
+  },
+  {
+    icon: ChatRoundedIcon, en: 'Messages', ar: 'رسائل',
+    items: [
+      { en: 'Write a WhatsApp reminder for tomorrow\'s patients', ar: 'اكتب رسالة واتساب تذكير لمرضى بكرة' },
+    ],
+  },
+];
 
-const fmtDT = (d) => d
-  ? new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(d)
-  : '—';
+const LOADING_STEPS = [
+  { en: 'Reading your clinic records…', ar: 'بقرأ سجلات العيادة…' },
+  { en: 'Checking trusted medical sources…', ar: 'بدوّر في المصادر الطبية الموثوقة…' },
+  { en: 'Writing the answer…', ar: 'بكتب الإجابة…' },
+];
 
-function buildDoctorContext({ lang, doctorDoc, patients, reports, appts }) {
-  const isAr = lang === 'ar';
-  const dName =
-    (isAr ? doctorDoc?.name_ar : doctorDoc?.name_en) ||
-    doctorDoc?.name || (isAr ? 'الطبيب' : 'Doctor');
+const storageKey = (uid) => `shafy-doctor-ask:${uid}`;
+const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-  const patientSamples = patients.slice(0, 8).map((p) => p.name || p.id).filter(Boolean);
-
-  const reportLines = reports.slice(0, 20).map((r) => {
-    const dt = fmtDT(asDate(r.date));
-    const who = r.patientName || r.patientID || '—';
-    const title =
-      r.titleAr || r.titleEn || r.title ||
-      (r.type === 'lab' ? (isAr ? 'تقرير معملي' : 'Lab report') : (isAr ? 'تقرير سريري' : 'Clinical report'));
-    const extra = r.diagnosis ? ` • ${r.diagnosis}` : '';
-    return `- ${dt} — ${who} — ${title}${extra}`;
-  });
-
-  const now = Date.now();
-  const in14d = now + 14 * 24 * 60 * 60 * 1000;
-  const apptRows = appts
-    .map((a) => ({ ...a, _dt: asDate(a.appointmentDate || a.date) }))
-    .filter((a) => {
-      const t = a._dt?.getTime?.() || 0;
-      return t >= now - 24 * 60 * 60 * 1000 && t <= in14d;
-    })
-    .sort((a, b) => (a._dt?.getTime() || 0) - (b._dt?.getTime() || 0))
-    .slice(0, 20)
-    .map((a) => {
-      const dt = fmtDT(a._dt);
-      const who = a.patientName || a.patientID || '—';
-      const status = String(a.status || 'pending');
-      return `- ${dt} — ${who} — ${isAr ? 'الحالة' : 'status'}: ${status}`;
-    });
-
-  if (isAr) {
-    return `
-أنت شافي AI. ساعد الطبيب "${dName}" بالاعتماد على السياق أدناه (خاص وسري):
-
-• عدد المرضى: ${patients.length}${patientSamples.length ? ` — أمثلة: ${patientSamples.join(', ')}` : ''}
-• عدد التقارير: ${reports.length}
-• عدد المواعيد (حديثة/قريبة): ${appts.length}
-
-أحدث التقارير:
-${reportLines.join('\n') || '—'}
-
-المواعيد القادمة (حتى ١٤ يوماً):
-${apptRows.join('\n') || '—'}
-`.trim();
-  }
-  return `
-You are Shafy AI. Assist the physician "${dName}" using the private context below:
-
-• Patients: ${patients.length}${patientSamples.length ? ` — samples: ${patientSamples.join(', ')}` : ''}
-• Reports: ${reports.length}
-• Appointments (recent/upcoming): ${appts.length}
-
-Recent reports:
-${reportLines.join('\n') || '—'}
-
-Upcoming appointments (next 14 days):
-${apptRows.join('\n') || '—'}
-`.trim();
+function SourcesPanel({ sources, t }) {
+  const cited = sources.filter((s) => s.cited);
+  const shown = cited.length ? cited : sources;
+  if (!shown.length) return null;
+  return (
+    <Box sx={{ mt: 1.25, pt: 1.25, borderTop: '1px dashed', borderColor: 'divider' }}>
+      <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mb: 0.75 }}>
+        <MenuBookRoundedIcon sx={{ fontSize: 16, color: 'success.main' }} />
+        <Typography variant="caption" fontWeight={800} color="text.secondary">
+          {cited.length ? t('Trusted sources cited', 'المصادر الموثوقة المستخدمة') : t('Further reading from trusted sources', 'للاستزادة من مصادر موثوقة')}
+        </Typography>
+      </Stack>
+      <Stack spacing={0.75}>
+        {shown.map((s) => (
+          <Box
+            key={s.url}
+            component="a" href={s.url} target="_blank" rel="noopener noreferrer" dir="ltr"
+            sx={{
+              display: 'flex', gap: 1, alignItems: 'flex-start', p: 1, borderRadius: 2, textDecoration: 'none',
+              bgcolor: (th) => alpha(th.palette.primary.main, 0.04),
+              border: (th) => `1px solid ${alpha(th.palette.primary.main, 0.12)}`,
+              transition: 'all .15s ease',
+              '&:hover': { bgcolor: (th) => alpha(th.palette.primary.main, 0.09), borderColor: 'primary.light' },
+            }}
+          >
+            <Box sx={{ flexShrink: 0, minWidth: 22, height: 22, borderRadius: '7px', bgcolor: 'primary.main', color: '#fff', fontSize: '0.72rem', fontWeight: 800, display: 'grid', placeItems: 'center' }}>{s.n}</Box>
+            <Box sx={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
+              <Typography variant="body2" fontWeight={700} color="text.primary" sx={{ lineHeight: 1.35, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                {s.title}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>{s.source}</Typography>
+            </Box>
+            <OpenInNewRoundedIcon sx={{ fontSize: 16, color: 'text.disabled', mt: 0.25 }} />
+          </Box>
+        ))}
+      </Stack>
+    </Box>
+  );
 }
 
-/* ---------------- component ---------------- */
-export default function AskShafyChat({ lang = 'ar' }) {
-  const theme = useTheme();
-  const isArabic = lang === 'ar';
-  const dir = isArabic ? 'rtl' : 'ltr';
+export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQuestion = '' }) {
+  const isArabic = lang ? lang === 'ar' : isArabicProp !== false;
+  const apiLang = isArabic ? 'ar' : 'en';
+  const t = (en, ar) => (isArabic ? ar : en);
 
   const [user, setUser] = React.useState(null);
-
-  const [doctorDoc, setDoctorDoc] = React.useState(null);
-  const [patients, setPatients] = React.useState([]);
-  const [reports, setReports] = React.useState([]);
-  const [appts, setAppts] = React.useState([]);
-  const [messages, setMessages] = React.useState([
-    { 
-      id: 'welcome-msg',
-      role: 'assistant', 
-      text: (new Date().getHours() < 12 ? (isArabic ? 'صباح الخير ☀️' : 'Good morning ☀️') : (isArabic ? 'مرحبًا 👋' : 'Hello 👋')) + (isArabic ? ' كيف يمكنني مساعدتك اليوم؟' : ' How can I assist you today?'),
-      timestamp: new Date()
-    },
-  ]);
+  const [messages, setMessages] = React.useState([]);
   const [text, setText] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [loadingStep, setLoadingStep] = React.useState(0);
+  const [failed, setFailed] = React.useState(null);
   const [snack, setSnack] = React.useState({ open: false, msg: '', severity: 'info' });
-
-  const [images, setImages] = React.useState([]);
-  const [ocrTexts, setOcrTexts] = React.useState([]);
-  const [ocrPending, setOcrPending] = React.useState(0);
-
-  // Audio recording state
-  const [isRecording, setIsRecording] = React.useState(false);
+  const [attachments, setAttachments] = React.useState([]);
+  const [recording, setRecording] = React.useState(false);
   const [recordingTime, setRecordingTime] = React.useState(0);
-  const [mediaRecorder, setMediaRecorder] = React.useState(null);
-  const [audioChunks, setAudioChunks] = React.useState([]);
-  const recordingIntervalRef = React.useRef(null);
-
-  // TTS playback state
-  const [enableTTS, setEnableTTS] = React.useState(true);
-  const audioPlayerRef = React.useRef(null);
-  const [playingAudioId, setPlayingAudioId] = React.useState(null);
-  const [copiedMessageId, setCopiedMessageId] = React.useState(null);
-  const [ttsGenerating, setTtsGenerating] = React.useState(false);
+  const [transcribing, setTranscribing] = React.useState(false);
+  const [useSources, setUseSources] = React.useState(true);
+  const [voiceReplies, setVoiceReplies] = React.useState(false);
+  const [playingId, setPlayingId] = React.useState(null);
+  const [copiedId, setCopiedId] = React.useState(null);
 
   const scrollRef = React.useRef(null);
   const inputRef = React.useRef(null);
-  const [showScrollToBottom, setShowScrollToBottom] = React.useState(false);
+  const recorderRef = React.useRef(null);
+  const audioRef = React.useRef(null);
+  const askedInitial = React.useRef(false);
 
   const openSnack = (msg, severity = 'info') => setSnack({ open: true, msg, severity });
-  
-  // Check if user has scrolled away from bottom
-  const checkScrollPosition = React.useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const isNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
-    setShowScrollToBottom(!isNearBottom);
-  }, []);
-
-  const scrollToBottom = () => {
-    const el = scrollRef.current;
-    if (el) {
-      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-    }
-  };
-
-  React.useEffect(() => {
-    const el = scrollRef.current;
-    if (el) {
-      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-      checkScrollPosition();
-    }
-  }, [messages, checkScrollPosition]);
-
-  React.useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    el.addEventListener('scroll', checkScrollPosition);
-    return () => el.removeEventListener('scroll', checkScrollPosition);
-  }, [checkScrollPosition]);
+  const ocrBusy = attachments.some((a) => a.status === 'reading');
 
   React.useEffect(() => onAuthStateChanged(auth, (u) => setUser(u || null)), []);
 
+  // Preferences
   React.useEffect(() => {
-    if (!user) { setDoctorDoc(null); setPatients([]); setReports([]); setAppts([]); return; }
-
-    const unsubDoctor = onSnapshot(doc(db, 'doctors', user.uid), (snap) => setDoctorDoc(snap.exists() ? snap.data() : null));
-    const unsubPatients = onSnapshot(query(collection(db, 'patients'), where('registeredBy', '==', user.uid)), (snap) => {
-      setPatients(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-    }, () => setPatients([]));
-
-    const unsubReports = onSnapshot(query(collection(db, 'reports'), where('doctorUID', '==', user.uid), orderBy('date', 'desc'), limit(400)), (snap) => {
-      setReports(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-    }, () => setReports([]));
-
-    const unsubAppt1 = onSnapshot(query(collection(db, 'appointments'), where('doctorUID', '==', user.uid)), (snap) => {
-      const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      setAppts((prev) => {
-        const map = new Map(prev.map((r) => [r.id, r]));
-        rows.forEach((r) => map.set(r.id, r));
-        return Array.from(map.values());
-      });
-    });
-
-    const unsubAppt2 = onSnapshot(query(collection(db, 'appointments'), where('doctorId', '==', user.uid)), (snap) => {
-      const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      setAppts((prev) => {
-        const map = new Map(prev.map((r) => [r.id, r]));
-        rows.forEach((r) => map.set(r.id, r));
-        return Array.from(map.values());
-      });
-    });
-
-    return () => { unsubDoctor?.(); unsubPatients?.(); unsubReports?.(); unsubAppt1?.(); unsubAppt2?.(); };
-  }, [user]);
-
-  const addLocalImage = async (file) => {
-    const url = URL.createObjectURL(file);
-    setImages((prev) => [...prev, { name: file.name, url }]);
-    // OCR on the client: extract text to send along with the question
     try {
-      setOcrPending((c) => c + 1);
-      const Tesseract = (await import('tesseract.js')).default;
-      const { data } = await Tesseract.recognize(file, 'eng+ara');
-      setOcrTexts((prev) => [...prev, data?.text || '']);
-    } catch {
-      // If OCR fails, we just skip OCR for this image
-    } finally {
-      setOcrPending((c) => Math.max(0, c - 1));
-    }
-  };
+      setUseSources(localStorage.getItem('shafy-ask-sources') !== 'off');
+      setVoiceReplies(localStorage.getItem('shafy-ask-voice') === 'on');
+    } catch { /* optional */ }
+  }, []);
+  React.useEffect(() => { try { localStorage.setItem('shafy-ask-sources', useSources ? 'on' : 'off'); } catch { /* optional */ } }, [useSources]);
+  React.useEffect(() => { try { localStorage.setItem('shafy-ask-voice', voiceReplies ? 'on' : 'off'); } catch { /* optional */ } }, [voiceReplies]);
 
-  const onPickImage = async (e) => {
-    const file = e.target.files?.[0]; if (!file) return;
-    await addLocalImage(file); e.target.value = '';
-  };
-
-  // Audio recording functions
-  const startRecording = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream, {
-        mimeType: 'audio/webm;codecs=opus',
-      });
-      
-      const chunks = [];
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          chunks.push(event.data);
-        }
-      };
-
-      recorder.onstop = async () => {
-        const audioBlob = new Blob(chunks, { type: 'audio/webm' });
-        
-        // Convert to WAV format for better compatibility with FANAR STT
-        // For now, we'll send webm and let the API handle it
-        // Convert blob to base64
-        const reader = new FileReader();
-        reader.onloadend = async () => {
-          const base64Audio = reader.result.split(',')[1]; // Remove data:audio/webm;base64, prefix
-          
-          try {
-            setBusy(true);
-            const token = await auth.currentUser?.getIdToken();
-            if (!token) {
-              openSnack(isArabic ? 'يرجى تسجيل الدخول.' : 'Please sign in.', 'warning');
-              return;
-            }
-
-            // Send audio for transcription
-            const r = await fetch('/api/ask-shafy', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`,
-              },
-              body: JSON.stringify({
-                mode: 'stt',
-                audioBase64: base64Audio,
-                audioMimeType: 'audio/webm',
-              }),
-            });
-
-            const j = await r.json().catch(() => ({}));
-            if (!r.ok) throw new Error(j?.error || 'Transcription failed');
-
-            // Set transcribed text as message
-            if (j.text) {
-              setText(j.text);
-              inputRef.current?.focus();
-            } else {
-              openSnack(isArabic ? 'لم يتم العثور على نص في التسجيل.' : 'No text found in recording.', 'info');
-            }
-          } catch (e) {
-            openSnack(e?.message || (isArabic ? 'فشل تحويل الصوت إلى نص.' : 'Speech-to-text failed.'), 'error');
-          } finally {
-            setBusy(false);
-          }
-        };
-        reader.readAsDataURL(audioBlob);
-        
-        // Stop all tracks
-        stream.getTracks().forEach(track => track.stop());
-      };
-
-      recorder.start();
-      setMediaRecorder(recorder);
-      setAudioChunks(chunks);
-      setIsRecording(true);
-      setRecordingTime(0);
-
-      // Start recording timer
-      recordingIntervalRef.current = setInterval(() => {
-        setRecordingTime((prev) => prev + 1);
-      }, 1000);
-    } catch (error) {
-      console.error('Error starting recording:', error);
-      openSnack(isArabic ? 'فشل في بدء التسجيل. تحقق من إذن الميكروفون.' : 'Failed to start recording. Check microphone permissions.', 'error');
-    }
-  };
-
-  const stopRecording = () => {
-    if (mediaRecorder && isRecording) {
-      mediaRecorder.stop();
-      setIsRecording(false);
-      if (recordingIntervalRef.current) {
-        clearInterval(recordingIntervalRef.current);
-        recordingIntervalRef.current = null;
-      }
-      setRecordingTime(0);
-    }
-  };
-
-  const toggleRecording = () => {
-    if (isRecording) {
-      stopRecording();
-    } else {
-      startRecording();
-    }
-  };
-
-  // Format recording time (MM:SS)
-  const formatRecordingTime = (seconds) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  };
-
-  // Cleanup on unmount
+  // Restore this tab's conversation for the signed-in doctor (audio is not stored).
   React.useEffect(() => {
-    return () => {
-      if (recordingIntervalRef.current) {
-        clearInterval(recordingIntervalRef.current);
-      }
-      if (mediaRecorder && isRecording) {
-        mediaRecorder.stop();
-      }
-    };
-  }, [mediaRecorder, isRecording]);
+    if (!user?.uid) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(storageKey(user.uid)));
+      if (Array.isArray(saved) && saved.length) setMessages(saved);
+    } catch { /* start fresh */ }
+  }, [user?.uid]);
+  React.useEffect(() => {
+    if (!user?.uid) return;
+    try {
+      const slim = messages.slice(-40).map(({ audio, ...m }) => m);
+      sessionStorage.setItem(storageKey(user.uid), JSON.stringify(slim));
+    } catch { /* optional */ }
+  }, [messages, user?.uid]);
 
-  const doctorContext = React.useMemo(
-    () => buildDoctorContext({ lang, doctorDoc, patients, reports, appts }),
-    [lang, doctorDoc, patients, reports, appts]
-  );
+  React.useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [messages, busy]);
 
-  const sendText = async () => {
-    // Stop recording if active
-    if (isRecording) {
-      stopRecording();
-    }
+  // Show progress through the stages while waiting.
+  React.useEffect(() => {
+    if (!busy) { setLoadingStep(0); return undefined; }
+    const timers = [setTimeout(() => setLoadingStep(1), 2500), setTimeout(() => setLoadingStep(2), 7000)];
+    return () => timers.forEach(clearTimeout);
+  }, [busy]);
 
-    const msg = text.trim();
-    if (!msg && images.length === 0) { inputRef.current?.focus(); return; }
+  React.useEffect(() => () => { audioRef.current?.pause(); }, []);
 
-    // Ensure OCR has finished for all selected images before sending to the AI
-    if (ocrPending > 0) {
-      openSnack(isArabic ? 'جارٍ استخراج النص من الصور، انتظر لحظات ثم حاول مرة أخرى.' : 'Still reading text from images, please wait a moment and try again.', 'info');
-      return;
-    }
+  const playAudio = React.useCallback((id, audio) => {
+    if (!audio) return;
+    if (playingId === id) { audioRef.current?.pause(); setPlayingId(null); return; }
+    audioRef.current?.pause();
+    const el = new Audio(`data:${audio.mime || 'audio/mpeg'};base64,${audio.base64}`);
+    audioRef.current = el;
+    el.onended = () => setPlayingId(null);
+    el.onerror = () => { setPlayingId(null); openSnack(t('Could not play the audio.', 'تعذّر تشغيل الصوت.'), 'error'); };
+    setPlayingId(id);
+    el.play().catch(() => setPlayingId(null));
+  }, [playingId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    if (!auth.currentUser) {
-      openSnack(isArabic ? 'يرجى تسجيل الدخول.' : 'Please sign in.', 'warning');
-      return;
-    }
-
-    const userMessageId = `user-${Date.now()}-${Math.random()}`;
-    setMessages((m) => [...m, { id: userMessageId, role: 'user', text: msg, images, timestamp: new Date() }]);
-    setText(''); setBusy(true);
-    setTtsGenerating(enableTTS);
-
+  const ask = React.useCallback(async (question, ocrTexts = [], baseMessages) => {
+    const msg = String(question || '').trim();
+    if (!msg && !ocrTexts.length) return;
+    if (!auth.currentUser) { openSnack(t('Please sign in.', 'يرجى تسجيل الدخول.'), 'warning'); return; }
+    const before = baseMessages || messages;
+    const shown = msg || t('Read the attached image.', 'اقرأ الصورة المرفقة.');
+    const history = before.filter((m) => !m.error).map((m) => ({ role: m.role, text: m.text }));
+    setMessages([...before, { id: newId(), role: 'user', text: shown, images: ocrTexts.length, at: Date.now() }]);
+    setFailed(null);
+    setBusy(true);
     try {
       const token = await auth.currentUser.getIdToken();
       const r = await fetch('/api/ask-shafy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          message: msg,
-          images: images.map((i) => i.url),
-          ocrTexts,
-          lang,
-          doctorContext, // optional (server builds its own too)
-          enable_tts: enableTTS, // Request TTS audio generation
-        }),
+        body: JSON.stringify({ message: shown, ocrTexts, lang: apiLang, history, enable_rag: useSources, enable_tts: voiceReplies }),
       });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j?.error || 'Request failed');
-      
-      // Add message with text and optional TTS audio
-      const assistantMessageId = `assistant-${Date.now()}-${Math.random()}`;
-      const assistantMessage = {
-        id: assistantMessageId,
-        role: 'assistant',
-        text: j.text,
-        ttsAudioBase64: j.tts_audio_base64 || null,
-        ttsAudioMimeType: j.tts_audio_mime_type || 'audio/mpeg',
-        timestamp: new Date(),
-      };
-      setMessages((m) => [...m, assistantMessage]);
-      setTtsGenerating(false);
-
-      // Debug: Log TTS status
-      console.log('TTS Status:', j.tts_status, 'Has Audio:', !!j.tts_audio_base64, 'Audio Length:', j.tts_audio_base64?.length || 0);
-      
-      // Auto-play TTS if available and enabled
-      if (enableTTS && j.tts_audio_base64) {
-        try {
-          const audioData = `data:${j.tts_audio_mime_type || 'audio/mpeg'};base64,${j.tts_audio_base64}`;
-          if (audioPlayerRef.current) {
-            audioPlayerRef.current.pause();
-            audioPlayerRef.current.src = '';
-          }
-          const audio = new Audio(audioData);
-          audioPlayerRef.current = audio;
-          setPlayingAudioId(assistantMessageId);
-          
-          // Add error handler
-          audio.onerror = (e) => {
-            console.error('Audio playback error:', e, audio.error);
-            setPlayingAudioId(null);
-            openSnack(isArabic ? 'خطأ في تشغيل الصوت.' : 'Audio playback error.', 'error');
-          };
-          
-          // Handle playback end
-          audio.onended = () => {
-            setPlayingAudioId(null);
-          };
-          
-          // Handle pause
-          audio.onpause = () => {
-            if (audio.ended) {
-              setPlayingAudioId(null);
-            }
-          };
-          
-          audio.play().catch((e) => {
-            console.warn('Auto-play blocked or failed:', e);
-            setPlayingAudioId(null);
-            // Show a message to user that they can click the play button
-            if (e.name === 'NotAllowedError') {
-              openSnack(isArabic ? 'انقر على أيقونة الصوت لتشغيل الرسالة الصوتية.' : 'Click the audio icon to play the voice message.', 'info');
-            }
-          });
-        } catch (e) {
-          console.error('TTS playback error:', e);
-          openSnack(isArabic ? 'خطأ في تحميل الصوت.' : 'Error loading audio.', 'error');
-        }
-      } else if (enableTTS && j.tts_status === 'error') {
-        console.warn('TTS generation failed on server');
-        openSnack(isArabic ? 'فشل توليد الصوت. تحقق من إعدادات الخادم.' : 'TTS generation failed. Check server settings.', 'warning');
-      }
+      if (r.status === 401) throw new Error(t('Your session expired. Sign in again.', 'انتهت جلسة الدخول. سجّل الدخول مرة تانية.'));
+      if (!r.ok || typeof j.text !== 'string') throw new Error(j?.error || t('Ask Shafy is unavailable right now.', 'شافي مش متاح دلوقتي.'));
+      const id = newId();
+      const audio = j.tts_audio_base64 ? { base64: j.tts_audio_base64, mime: j.tts_audio_mime_type } : null;
+      setMessages((m) => [...m, {
+        id, role: 'assistant', text: j.text, at: Date.now(),
+        sources: Array.isArray(j.sources) ? j.sources : [],
+        data: j.data || { unavailable: true },
+        audio,
+      }]);
+      if (audio) playAudio(id, audio);
     } catch (e) {
-      const errorMessageId = `error-${Date.now()}`;
-      setMessages((m) => [...m, { id: errorMessageId, role: 'assistant', text: isArabic ? 'تعذر إكمال الطلب.' : 'Could not complete the request.', timestamp: new Date() }]);
-      openSnack(e?.message || 'Network error', 'error');
-      setTtsGenerating(false);
+      setFailed({ question: shown, ocrTexts, before });
+      setMessages((m) => [...m, { id: newId(), role: 'assistant', error: true, text: e?.message || t('Could not complete the request.', 'تعذّر إكمال الطلب.'), at: Date.now() }]);
     } finally {
       setBusy(false);
-      setImages([]);
-      setOcrTexts([]);
-      setOcrPending(0);
+    }
+  }, [messages, apiLang, useSources, voiceReplies, playAudio]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A question passed from another page (e.g. /ask-shafy?q=...).
+  React.useEffect(() => {
+    if (askedInitial.current || !initialQuestion || !user?.uid) return;
+    askedInitial.current = true;
+    ask(initialQuestion, [], []);
+  }, [initialQuestion, user?.uid, ask]);
+
+  const send = () => {
+    if (busy || ocrBusy || transcribing) return;
+    if (recording) { recorderRef.current?.stop(); return; }
+    const ocrTexts = attachments.map((a) => a.text).filter(Boolean);
+    if (!text.trim() && !ocrTexts.length) { inputRef.current?.focus(); return; }
+    ask(text, ocrTexts);
+    setText('');
+    setAttachments((prev) => { prev.forEach((a) => URL.revokeObjectURL(a.url)); return []; });
+  };
+
+  const onPickImage = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const id = newId();
+    setAttachments((prev) => [...prev, { id, name: file.name, url: URL.createObjectURL(file), status: 'reading', text: '' }]);
+    try {
+      const Tesseract = (await import('tesseract.js')).default;
+      const { data } = await Tesseract.recognize(file, 'eng+ara');
+      setAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, status: 'ready', text: data?.text || '' } : a)));
+    } catch {
+      setAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, status: 'failed' } : a)));
+      openSnack(t('Could not read text from the image.', 'تعذّر قراءة النص من الصورة.'), 'warning');
     }
   };
 
-  const bubble = (role) =>
-    role === 'user'
-      ? {
-        bg: (t) => `linear-gradient(135deg, ${t.palette.primary.main} 0%, ${t.palette.primary.dark} 100%)`,
-        fg: theme.palette.primary.contrastText,
-        align: isArabic ? 'flex-start' : 'flex-end',
-        row: isArabic ? 'row-reverse' : 'row',
-        shadow: '0 12px 24px rgba(25, 118, 210, 0.25)',
-        border: 'none'
-      }
-      : {
-        bg: theme.palette.background.paper,
-        fg: theme.palette.text.primary,
-        align: isArabic ? 'flex-end' : 'flex-start',
-        row: isArabic ? 'row' : 'row',
-        shadow: '0 8px 20px rgba(0,0,0,.08)',
-        border: (t) => `1px solid ${alpha(t.palette.divider, 0.5)}`
+  const toggleRecording = async () => {
+    if (recording) { recorderRef.current?.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      const chunks = [];
+      const started = Date.now();
+      const tick = setInterval(() => setRecordingTime(Math.floor((Date.now() - started) / 1000)), 500);
+      recorder.ondataavailable = (ev) => ev.data.size && chunks.push(ev.data);
+      recorder.onstop = async () => {
+        clearInterval(tick);
+        stream.getTracks().forEach((track) => track.stop());
+        setRecording(false);
+        setRecordingTime(0);
+        setTranscribing(true);
+        try {
+          const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+          const base64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(String(reader.result).split(',')[1] || '');
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+          const token = await auth.currentUser?.getIdToken();
+          const r = await fetch('/api/ask-shafy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ mode: 'stt', audioBase64: base64, audioMimeType: blob.type }),
+          });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error();
+          if (j.text?.trim()) setText((prev) => (prev ? `${prev} ${j.text.trim()}` : j.text.trim()));
+          else openSnack(t('No speech was recognised.', 'مفيش كلام اتسمع في التسجيل.'), 'info');
+          inputRef.current?.focus();
+        } catch {
+          openSnack(t('Could not convert the recording to text.', 'تعذّر تحويل التسجيل إلى نص.'), 'error');
+        } finally {
+          setTranscribing(false);
+        }
       };
+      recorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+    } catch {
+      openSnack(t('Allow microphone access to ask by voice.', 'اسمح باستخدام الميكروفون للسؤال بالصوت.'), 'warning');
+    }
+  };
 
-  const AssistantAvatar = (
+  const copy = async (id, value) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 1800);
+    } catch { openSnack(t('Could not copy.', 'تعذّر النسخ.'), 'error'); }
+  };
+
+  const newChat = () => {
+    audioRef.current?.pause();
+    setMessages([]);
+    setFailed(null);
+    inputRef.current?.focus();
+  };
+
+  const empty = messages.length === 0;
+  const timeOf = (at) => (at ? new Intl.DateTimeFormat(isArabic ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date(at)) : '');
+  const fmtTime = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+  const BotAvatar = ({ error }) => (
     <Avatar
-      src="/ai_logo.png"
-      imgProps={{
-        onError: (e) => {
-          e.currentTarget.onerror = null;
-          e.currentTarget.src = '/images/ai_logo.png';
-        },
-      }}
+      src={error ? undefined : '/Ai_logo.png'}
       sx={{
-        width: 40,
-        height: 40,
-        bgcolor: 'transparent',
-        boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-        border: (t) => `2px solid ${alpha(t.palette.primary.main, 0.1)}`
-      }}
-    />
-  );
-  const UserAvatar = (
-    <Avatar
-      sx={{
-        bgcolor: 'primary.main',
-        color: 'primary.contrastText',
-        width: 40,
-        height: 40,
-        boxShadow: '0 4px 12px rgba(25, 118, 210, 0.3)'
+        width: 34, height: 34, flexShrink: 0,
+        bgcolor: error ? 'error.main' : '#fff',
+        border: (th) => `2px solid ${alpha(error ? th.palette.error.main : th.palette.primary.main, 0.2)}`,
+        boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
       }}
     >
-      <PersonIcon />
+      {error ? <WarningAmberRoundedIcon fontSize="small" /> : null}
     </Avatar>
   );
 
   return (
-    <Box dir={dir} sx={{ height: 'calc(100dvh - 360px)', minHeight: 500, display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <Paper
-        ref={scrollRef}
-        elevation={0}
-        sx={{
-          flex: 1,
-          overflowY: 'auto',
-          px: { xs: 2, sm: 3 },
-          py: { xs: 2, sm: 3 },
-          borderRadius: 4,
-          border: (t) => `1px solid ${alpha(t.palette.divider, 0.5)}`,
-          background: (t) => alpha(t.palette.background.paper, 0.6),
-          backdropFilter: 'blur(20px)',
-          backgroundImage: `radial-gradient(${alpha('#000', 0.02)} 1px, transparent 1px)`,
-          backgroundSize: '20px 20px',
-          backgroundPosition: '0 0',
-          boxShadow: '0 4px 24px rgba(0,0,0,0.04)',
-          position: 'relative'
-        }}
-      >
-        {/* Scroll to bottom button */}
-        {showScrollToBottom && (
-          <IconButton
-            onClick={scrollToBottom}
-            sx={{
-              position: 'absolute',
-              bottom: 16,
-              right: isArabic ? 'auto' : 16,
-              left: isArabic ? 16 : 'auto',
-              bgcolor: 'primary.main',
-              color: 'primary.contrastText',
-              boxShadow: '0 4px 12px rgba(25, 118, 210, 0.4)',
-              zIndex: 10,
-              '&:hover': {
-                bgcolor: 'primary.dark',
-                transform: 'translateY(-2px)',
-                boxShadow: '0 6px 16px rgba(25, 118, 210, 0.5)',
-              },
-              transition: 'all 0.2s ease',
-              animation: 'bounce 2s infinite',
-              '@keyframes bounce': {
-                '0%, 100%': { transform: 'translateY(0)' },
-                '50%': { transform: 'translateY(-4px)' },
-              }
-            }}
-          >
-            <SendIcon sx={{ transform: 'rotate(-90deg)' }} />
-          </IconButton>
-        )}
-        <Stack spacing={2}>
-          {messages.map((m, i) => {
-            const b = bubble(m.role);
-            const messageId = m.id || `msg-${i}`;
-            const isPlaying = playingAudioId === messageId;
-            const isCopied = copiedMessageId === messageId;
-            
-            return (
-              <Box
-                key={messageId}
-                sx={{
-                  display: 'flex',
-                  justifyContent: b.align,
-                  width: '100%',
-                  animation: 'fadeIn 0.3s ease-in',
-                  '@keyframes fadeIn': {
-                    from: { opacity: 0, transform: 'translateY(10px)' },
-                    to: { opacity: 1, transform: 'translateY(0)' }
-                  }
-                }}
-              >
-                <Stack direction={b.row} spacing={1.5} alignItems="flex-end" sx={{ maxWidth: '85%' }}>
-                  {m.role === 'user' ? UserAvatar : AssistantAvatar}
-                  <Box
-                    sx={{
-                      background: typeof b.bg === 'function' ? b.bg : b.bg,
-                      color: b.fg,
-                      px: 2.5,
-                      py: 1.75,
-                      borderRadius: 3,
-                      boxShadow: b.shadow,
-                      border: typeof b.border === 'function' ? (t) => b.border(t) : b.border,
-                      maxWidth: '100%',
-                      position: 'relative',
-                      transition: 'transform 0.2s ease, box-shadow 0.2s ease',
-                      '&:hover': {
-                        transform: 'translateY(-2px)',
-                        boxShadow: m.role === 'user' 
-                          ? '0 16px 32px rgba(25, 118, 210, 0.3)'
-                          : '0 12px 24px rgba(0,0,0,.12)',
-                      },
-                      '&::before': m.role === 'assistant' ? {
-                        content: '""',
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: '1px',
-                        background: (t) => `linear-gradient(90deg, transparent, ${alpha(t.palette.primary.main, 0.1)}, transparent)`
-                      } : {}
-                    }}
-                  >
-                    <Typography sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: '0.95rem' }}>
-                      {m.text}
+    <Box dir={isArabic ? 'rtl' : 'ltr'} sx={{ height: { xs: 'calc(100dvh - 230px)', md: 'calc(100dvh - 300px)' }, minHeight: 520, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+      {/* Toolbar */}
+      <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} flexWrap="wrap" useFlexGap>
+        <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+          <Chip size="small" icon={<StorageRoundedIcon />} label={t('Reads your clinic data', 'بيقرأ بيانات عيادتك')}
+            sx={{ fontWeight: 700, bgcolor: (th) => alpha(th.palette.primary.main, 0.08), color: 'primary.dark', '& .MuiChip-icon': { color: 'primary.main' } }} />
+          <Tooltip title={t('Search MedlinePlus, PubMed reviews & guidelines and FDA drug labels for medical questions', 'البحث في MedlinePlus ومراجعات وإرشادات PubMed ونشرات أدوية FDA للأسئلة الطبية')}>
+            <Chip size="small" icon={<VerifiedUserRoundedIcon />} clickable onClick={() => setUseSources((v) => !v)}
+              label={useSources ? t('Trusted sources: on', 'المصادر الموثوقة: شغّالة') : t('Trusted sources: off', 'المصادر الموثوقة: مقفولة')}
+              variant={useSources ? 'filled' : 'outlined'}
+              sx={{ fontWeight: 700, ...(useSources && { bgcolor: (th) => alpha(th.palette.success.main, 0.12), color: 'success.dark', '& .MuiChip-icon': { color: 'success.main' } }) }} />
+          </Tooltip>
+        </Stack>
+        <Stack direction="row" spacing={0.5} alignItems="center">
+          <Tooltip title={voiceReplies ? t('Voice replies on', 'الرد الصوتي شغّال') : t('Voice replies off', 'الرد الصوتي مقفول')}>
+            <IconButton size="small" onClick={() => setVoiceReplies((v) => !v)} color={voiceReplies ? 'primary' : 'default'}>
+              {voiceReplies ? <VolumeUpRoundedIcon fontSize="small" /> : <VolumeOffRoundedIcon fontSize="small" />}
+            </IconButton>
+          </Tooltip>
+          <Button size="small" startIcon={<AddCommentRoundedIcon />} onClick={newChat} disabled={busy || empty} sx={{ fontWeight: 700, textTransform: 'none' }}>
+            {t('New chat', 'محادثة جديدة')}
+          </Button>
+        </Stack>
+      </Stack>
+
+      {/* Conversation */}
+      <Paper ref={scrollRef} elevation={0} sx={{
+        flex: 1, overflowY: 'auto', p: { xs: 1.5, sm: 2.5 }, borderRadius: 4,
+        border: (th) => `1px solid ${alpha(th.palette.divider, 0.7)}`,
+        background: (th) => `linear-gradient(180deg, ${alpha(th.palette.primary.main, 0.025)} 0%, ${th.palette.background.paper} 220px)`,
+      }}>
+        {empty && !busy ? (
+          <Stack alignItems="center" sx={{ maxWidth: 760, mx: 'auto', py: { xs: 1, sm: 3 } }} spacing={2.5}>
+            <Avatar src="/Ai_logo.png" sx={{ width: 64, height: 64, bgcolor: '#fff', boxShadow: '0 10px 30px rgba(37, 99, 235, 0.18)' }} />
+            <Box textAlign="center">
+              <Typography variant="h6" fontWeight={900}>{t('How can I help you today, doctor?', 'أقدر أساعدك في إيه النهارده يا دكتور؟')}</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: 560 }}>
+                {t(
+                  'Ask about your patients, appointments, reports and income — mention a patient\'s name or phone to get their full history. Medical answers cite trusted sources.',
+                  'اسأل عن مرضاك ومواعيدك وتقاريرك ودخلك — اكتب اسم المريض أو رقمه وهجيب لك تاريخه كامل. والإجابات الطبية بتكون من مصادر موثوقة.',
+                )}
+              </Typography>
+            </Box>
+            <Box sx={{ width: '100%', display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' } }}>
+              {SUGGESTIONS.map((group) => (
+                <Box key={group.en} sx={{ p: 1.5, borderRadius: 3, border: (th) => `1px solid ${alpha(th.palette.divider, 0.8)}`, bgcolor: 'background.paper' }}>
+                  <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mb: 1 }}>
+                    <group.icon sx={{ fontSize: 18, color: 'primary.main' }} />
+                    <Typography variant="caption" fontWeight={800} color="text.secondary">{t(group.en, group.ar)}</Typography>
+                  </Stack>
+                  <Stack spacing={0.75}>
+                    {group.items.map((s) => (
+                      <Box key={s.en} component="button" type="button" onClick={() => ask(t(s.en, s.ar))}
+                        sx={{
+                          all: 'unset', cursor: 'pointer', p: 1, borderRadius: 2, fontSize: '0.85rem', lineHeight: 1.45, color: 'text.primary',
+                          bgcolor: (th) => alpha(th.palette.primary.main, 0.04),
+                          '&:hover, &:focus-visible': { bgcolor: (th) => alpha(th.palette.primary.main, 0.1) },
+                        }}>
+                        {t(s.en, s.ar)}
+                      </Box>
+                    ))}
+                  </Stack>
+                </Box>
+              ))}
+            </Box>
+          </Stack>
+        ) : (
+          <Stack spacing={2.25} sx={{ maxWidth: 900, mx: 'auto' }}>
+            {messages.map((m, i) => {
+              const mine = m.role === 'user';
+              if (mine) {
+                return (
+                  <Stack key={m.id || i} alignItems="flex-end" sx={{ animation: 'askIn .25s ease' }}>
+                    <Box sx={{
+                      maxWidth: { xs: '88%', md: '75%' }, px: 2, py: 1.25, borderRadius: 3, borderEndEndRadius: 6,
+                      color: '#fff', background: (th) => `linear-gradient(135deg, ${th.palette.primary.main}, ${th.palette.primary.dark})`,
+                      boxShadow: '0 8px 20px rgba(37, 99, 235, 0.22)',
+                    }}>
+                      <Typography dir={dirOf(m.text)} sx={{ whiteSpace: 'pre-wrap', fontSize: '0.95rem', lineHeight: 1.6 }}>{m.text}</Typography>
+                    </Box>
+                    <Typography variant="caption" color="text.disabled" sx={{ mt: 0.4, px: 0.5 }}>
+                      {m.images ? `${t('with image', 'مع صورة')} · ` : ''}{timeOf(m.at)}
                     </Typography>
-                    
-                    {/* Timestamp */}
-                    {m.timestamp && (
-                      <Typography 
-                        variant="caption" 
-                        sx={{ 
-                          display: 'block', 
-                          mt: 0.5, 
-                          opacity: 0.6, 
-                          fontSize: '0.7rem',
-                          textAlign: m.role === 'user' ? (isArabic ? 'left' : 'right') : (isArabic ? 'right' : 'left')
-                        }}
-                      >
-                        {new Intl.DateTimeFormat(undefined, {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        }).format(new Date(m.timestamp))}
-                      </Typography>
-                    )}
-                    
-                    {/* Message actions */}
-                    <Stack 
-                      direction="row" 
-                      spacing={0.5} 
-                      sx={{ mt: 1, justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start' }}
-                    >
-                      {/* Copy button */}
-                      <Tooltip title={isCopied ? (isArabic ? 'تم النسخ!' : 'Copied!') : (isArabic ? 'نسخ النص' : 'Copy text')}>
-                        <IconButton
-                          size="small"
-                          onClick={async () => {
-                            try {
-                              await navigator.clipboard.writeText(m.text);
-                              setCopiedMessageId(messageId);
-                              setTimeout(() => setCopiedMessageId(null), 2000);
-                            } catch (e) {
-                              openSnack(isArabic ? 'فشل نسخ النص.' : 'Failed to copy text.', 'error');
-                            }
-                          }}
-                          sx={{
-                            color: isCopied ? 'success.main' : 'text.secondary',
-                            transition: 'all 0.2s ease',
-                            '&:hover': { 
-                              bgcolor: (t) => alpha(t.palette.action.hover, 0.1),
-                              transform: 'scale(1.1)'
-                            }
-                          }}
-                        >
-                          {isCopied ? <CheckIcon fontSize="small" /> : <ContentCopyIcon fontSize="small" />}
-                        </IconButton>
-                      </Tooltip>
-                      
-                      {/* TTS playback button */}
-                      {m.role === 'assistant' && m.ttsAudioBase64 && (
-                        <IconButton
-                          size="small"
-                          onClick={() => {
-                            try {
-                              if (isPlaying && audioPlayerRef.current) {
-                                // Pause if playing
-                                audioPlayerRef.current.pause();
-                                setPlayingAudioId(null);
-                              } else {
-                                // Play audio
-                                const audioData = `data:${m.ttsAudioMimeType || 'audio/mpeg'};base64,${m.ttsAudioBase64}`;
-                                if (audioPlayerRef.current && audioPlayerRef.current.src === audioData) {
-                                  audioPlayerRef.current.play();
-                                } else {
-                                  const audio = new Audio(audioData);
-                                  audioPlayerRef.current = audio;
-                                  setPlayingAudioId(messageId);
-                                  
-                                  audio.onended = () => setPlayingAudioId(null);
-                                  audio.onerror = () => {
-                                    setPlayingAudioId(null);
-                                    openSnack(isArabic ? 'خطأ في تشغيل الصوت.' : 'Audio playback error.', 'error');
-                                  };
-                                  audio.play().catch((e) => {
-                                    setPlayingAudioId(null);
-                                    console.warn('Audio play failed:', e);
-                                    openSnack(isArabic ? 'فشل تشغيل الصوت.' : 'Failed to play audio.', 'error');
-                                  });
-                                }
-                              }
-                            } catch (e) {
-                              console.error('TTS playback error:', e);
-                              openSnack(isArabic ? 'خطأ في تشغيل الصوت.' : 'Audio playback error.', 'error');
-                            }
-                          }}
-                          sx={{
-                            color: isPlaying ? 'primary.main' : 'text.secondary',
-                            bgcolor: isPlaying ? (t) => alpha(t.palette.primary.main, 0.1) : 'transparent',
-                            animation: isPlaying ? 'pulse 1.5s ease-in-out infinite' : 'none',
-                            '@keyframes pulse': {
-                              '0%, 100%': { opacity: 1 },
-                              '50%': { opacity: 0.7 }
-                            },
-                            '&:hover': { bgcolor: (t) => alpha(t.palette.primary.main, 0.1) }
-                          }}
-                        >
-                          {isPlaying ? <PauseIcon fontSize="small" /> : <PlayArrowIcon fontSize="small" />}
-                        </IconButton>
+                  </Stack>
+                );
+              }
+              return (
+                <Stack key={m.id || i} direction="row" spacing={1.25} alignItems="flex-start" sx={{ animation: 'askIn .25s ease' }}>
+                  <BotAvatar error={m.error} />
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Box sx={{
+                      px: { xs: 1.75, sm: 2.25 }, py: 1.5, borderRadius: 3, borderStartStartRadius: 6,
+                      bgcolor: m.error ? (th) => alpha(th.palette.error.main, 0.05) : 'background.paper',
+                      border: (th) => `1px solid ${m.error ? alpha(th.palette.error.main, 0.3) : alpha(th.palette.divider, 0.9)}`,
+                      boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
+                    }}>
+                      {m.error
+                        ? <Typography dir={dirOf(m.text)} color="error.dark" sx={{ fontSize: '0.95rem' }}>{m.text}</Typography>
+                        : <ChatMarkdown text={m.text} sources={m.sources} />}
+                      {!m.error && m.sources?.length > 0 && <SourcesPanel sources={m.sources} t={t} />}
+                    </Box>
+                    <Stack direction="row" alignItems="center" spacing={0.25} flexWrap="wrap" sx={{ mt: 0.5 }}>
+                      {!m.error && (
+                        <>
+                          <Tooltip title={copiedId === m.id ? t('Copied', 'اتنسخ') : t('Copy', 'نسخ')}>
+                            <IconButton size="small" onClick={() => copy(m.id, m.text)}>
+                              {copiedId === m.id ? <CheckRoundedIcon sx={{ fontSize: 16 }} color="success" /> : <ContentCopyRoundedIcon sx={{ fontSize: 16 }} />}
+                            </IconButton>
+                          </Tooltip>
+                          {m.audio && (
+                            <Tooltip title={t('Play', 'تشغيل')}>
+                              <IconButton size="small" onClick={() => playAudio(m.id, m.audio)} color={playingId === m.id ? 'primary' : 'default'}>
+                                {playingId === m.id ? <PauseRoundedIcon sx={{ fontSize: 18 }} /> : <PlayArrowRoundedIcon sx={{ fontSize: 18 }} />}
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                        </>
+                      )}
+                      {m.error && i === messages.length - 1 && failed && (
+                        <Button size="small" startIcon={<ReplayRoundedIcon />} onClick={() => ask(failed.question, failed.ocrTexts, failed.before)} disabled={busy} sx={{ textTransform: 'none', fontWeight: 700 }}>
+                          {t('Try again', 'حاول تاني')}
+                        </Button>
+                      )}
+                      {!m.error && m.data && (
+                        <Typography variant="caption" sx={{ px: 0.5, color: m.data.unavailable ? 'warning.dark' : 'text.secondary' }}>
+                          {m.data.unavailable
+                            ? t('⚠ Clinic records could not be loaded for this answer.', '⚠ مقدرتش أحمّل بيانات العيادة للإجابة دي.')
+                            : t(
+                              `Used: ${m.data.patients} patients · ${m.data.reports} reports · ${m.data.appointments} appointments${m.data.matchedPatients ? ` · ${m.data.matchedPatients} patient file(s) opened` : ''}`,
+                              `استخدمت: ${m.data.patients} مريض · ${m.data.reports} تقرير · ${m.data.appointments} موعد${m.data.matchedPatients ? ` · فتحت ملف ${m.data.matchedPatients} مريض` : ''}`,
+                            )}
+                          {' · '}{timeOf(m.at)}
+                        </Typography>
                       )}
                     </Stack>
                   </Box>
                 </Stack>
-              </Box>
-            );
-          })}
+              );
+            })}
 
-          {busy && (
-            <Box
-              sx={{
-                display: 'flex',
-                justifyContent: bubble('assistant').align,
-                width: '100%',
-              }}
-            >
-              <Stack
-                direction={bubble('assistant').row}
-                spacing={1.5}
-                alignItems="flex-end"
-                sx={{ maxWidth: '60%' }}
-              >
-                {AssistantAvatar}
-                <Box
-                  sx={{
-                    background: (t) => t.palette.background.paper,
-                    color: 'text.secondary',
-                    px: 2,
-                    py: 1.5,
-                    borderRadius: 3,
-                    boxShadow: '0 6px 18px rgba(0,0,0,0.08)',
-                    border: (t) => `1px solid ${alpha(t.palette.primary.main, 0.15)}`,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 1,
-                  }}
-                >
-                  <Typography sx={{ fontSize: '0.9rem', fontWeight: 500 }}>
-                    {ttsGenerating 
-                      ? (isArabic ? 'شافي يكتب ويولد الصوت' : 'Shafy is typing and generating audio')
-                      : (isArabic ? 'شافي يكتب' : 'Shafy is typing')
-                    }
+            {busy && (
+              <Stack direction="row" spacing={1.25} alignItems="center">
+                <BotAvatar />
+                <Box sx={{ px: 2, py: 1.25, borderRadius: 3, border: (th) => `1px solid ${alpha(th.palette.primary.main, 0.18)}`, bgcolor: 'background.paper', display: 'inline-flex', alignItems: 'center', gap: 1.25 }}>
+                  <Box sx={{
+                    display: 'flex', gap: 0.5,
+                    '& span': { width: 6, height: 6, borderRadius: '50%', bgcolor: 'primary.main', animation: 'askDot 1.4s infinite ease-in-out both' },
+                    '& span:nth-of-type(2)': { animationDelay: '.2s' }, '& span:nth-of-type(3)': { animationDelay: '.4s' },
+                  }}><span /><span /><span /></Box>
+                  <Typography variant="body2" color="text.secondary" fontWeight={600}>
+                    {(() => { const step = LOADING_STEPS[!useSources && loadingStep === 1 ? 0 : loadingStep]; return t(step.en, step.ar); })()}
                   </Typography>
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 0.5,
-                      '& span': {
-                        width: 6,
-                        height: 6,
-                        borderRadius: '50%',
-                        bgcolor: 'primary.main',
-                        animation: 'typingDots 1.4s infinite ease-in-out both',
-                      },
-                      '& span:nth-of-type(2)': {
-                        animationDelay: '0.2s',
-                      },
-                      '& span:nth-of-type(3)': {
-                        animationDelay: '0.4s',
-                      },
-                      '@keyframes typingDots': {
-                        '0%, 80%, 100%': { transform: 'scale(0)', opacity: 0.4 },
-                        '40%': { transform: 'scale(1)', opacity: 1 },
-                      },
-                    }}
-                  >
-                    <span />
-                    <span />
-                    <span />
-                  </Box>
                 </Box>
               </Stack>
-            </Box>
-          )}
-        </Stack>
+            )}
+          </Stack>
+        )}
       </Paper>
 
-      {!!images.length && (
-        <Paper
-          sx={{
-            p: 1.5,
-            borderRadius: 3,
-            border: (t) => `1px solid ${alpha(t.palette.divider, 0.5)}`,
-            background: (t) => alpha(t.palette.background.paper, 0.8),
-            backdropFilter: 'blur(10px)'
-          }}
-        >
-          <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap' }}>
-            {images.map((img, i) => (
-              <Stack key={i} spacing={0.5} alignItems="center">
-                <Avatar
-                  variant="rounded"
-                  src={img.url}
-                  sx={{
-                    width: 56,
-                    height: 56,
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-                    border: (t) => `2px solid ${alpha(t.palette.primary.main, 0.2)}`
-                  }}
-                />
-                <Typography variant="caption" sx={{ maxWidth: 80 }} noWrap>
-                  {img.name}
-                </Typography>
-              </Stack>
-            ))}
-          </Stack>
-        </Paper>
+      {!!attachments.length && (
+        <Stack direction="row" gap={1} flexWrap="wrap">
+          {attachments.map((a) => (
+            <Chip key={a.id}
+              avatar={<Avatar variant="rounded" src={a.url} />}
+              label={a.status === 'reading' ? t('Reading image…', 'بقرأ الصورة…') : a.status === 'failed' ? t('Unreadable', 'مش مقروءة') : a.name}
+              color={a.status === 'failed' ? 'warning' : 'default'}
+              icon={a.status === 'reading' ? <CircularProgress size={14} /> : undefined}
+              onDelete={() => setAttachments((prev) => prev.filter((x) => x.id !== a.id))}
+              deleteIcon={<CloseRoundedIcon />} />
+          ))}
+        </Stack>
       )}
 
-      <Paper
-        elevation={4}
-        sx={{
-          borderRadius: 4,
-          p: 1.5,
-          position: 'sticky',
-          bottom: 8,
-          border: (t) => `1px solid ${alpha(t.palette.primary.main, 0.2)}`,
-          background: (t) => alpha(t.palette.background.paper, 0.95),
-          backdropFilter: 'blur(20px)',
-          boxShadow: '0 8px 32px rgba(0,0,0,0.08)'
-        }}
-      >
-        <Stack direction="row" spacing={1.5} alignItems="flex-end">
+      {/* Composer */}
+      <Paper elevation={0} sx={{
+        borderRadius: 4, p: 0.75, border: (th) => `1.5px solid ${alpha(th.palette.primary.main, 0.25)}`,
+        boxShadow: '0 10px 30px rgba(15, 23, 42, 0.08)', bgcolor: 'background.paper',
+        '&:focus-within': { borderColor: 'primary.main' },
+      }}>
+        <Stack direction="row" spacing={0.5} alignItems="flex-end">
+          <Tooltip title={t('Attach an image (lab result, prescription, report)', 'أرفق صورة (نتيجة تحليل، روشتة، تقرير)')}>
+            <span>
+              <IconButton component="label" disabled={busy || recording} color="primary">
+                <ImageOutlinedIcon />
+                <input type="file" hidden accept="image/*" onChange={onPickImage} />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={recording ? t('Stop recording', 'وقّف التسجيل') : t('Ask by voice', 'اسأل بصوتك')}>
+            <span>
+              <IconButton onClick={toggleRecording} disabled={busy || transcribing} color={recording ? 'error' : 'primary'}
+                sx={recording ? { bgcolor: (th) => alpha(th.palette.error.main, 0.1), animation: 'askPulse 1.2s infinite' } : undefined}>
+                {transcribing ? <CircularProgress size={20} /> : recording ? <StopRoundedIcon /> : <MicRoundedIcon />}
+              </IconButton>
+            </span>
+          </Tooltip>
           <TextField
             inputRef={inputRef}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                if (!busy) sendText();
-              }
-            }}
-            fullWidth
-            multiline
-            minRows={1}
-            maxRows={6}
-            placeholder={isArabic ? 'اكتب رسالتك…' : 'Type your message…'}
-            sx={{
-              '& .MuiOutlinedInput-root': {
-                borderRadius: 3,
-                bgcolor: (t) => alpha(t.palette.background.default, 0.5),
-                '& fieldset': {
-                  borderColor: (t) => alpha(t.palette.divider, 0.3)
-                },
-                '&:hover fieldset': {
-                  borderColor: (t) => alpha(t.palette.primary.main, 0.3)
-                },
-                '&.Mui-focused fieldset': {
-                  borderColor: 'primary.main',
-                  borderWidth: 2
-                }
-              }
-            }}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Stack direction="row" spacing={0.5}>
-                    <IconButton
-                      component="label"
-                      size="small"
-                      disabled={isRecording || busy}
-                      sx={{
-                        color: 'primary.main',
-                        '&:hover': { bgcolor: (t) => alpha(t.palette.primary.main, 0.1) }
-                      }}
-                    >
-                      <ImageIcon />
-                      <input type="file" hidden accept="image/*" onChange={onPickImage} />
-                    </IconButton>
-                    <IconButton
-                      size="small"
-                      onClick={toggleRecording}
-                      disabled={busy}
-                      sx={{
-                        color: isRecording ? 'error.main' : 'primary.main',
-                        bgcolor: isRecording ? (t) => alpha(t.palette.error.main, 0.1) : 'transparent',
-                        animation: isRecording ? 'pulseRecording 1s ease-in-out infinite' : 'none',
-                        '@keyframes pulseRecording': {
-                          '0%, 100%': { 
-                            transform: 'scale(1)',
-                            boxShadow: '0 0 0 0 rgba(211, 47, 47, 0.4)'
-                          },
-                          '50%': { 
-                            transform: 'scale(1.05)',
-                            boxShadow: '0 0 0 8px rgba(211, 47, 47, 0)'
-                          },
-                        },
-                        '&:hover': { 
-                          bgcolor: isRecording 
-                            ? (t) => alpha(t.palette.error.main, 0.2)
-                            : (t) => alpha(t.palette.primary.main, 0.1) 
-                        }
-                      }}
-                    >
-                      {isRecording ? <MicOffIcon /> : <MicIcon />}
-                    </IconButton>
-                  </Stack>
-                </InputAdornment>
-              ),
-              endAdornment: isRecording ? (
-                <InputAdornment position="end">
-                  <Typography variant="caption" color="error.main" sx={{ fontWeight: 600 }}>
-                    {formatRecordingTime(recordingTime)}
-                  </Typography>
-                </InputAdornment>
-              ) : null,
-            }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
+            fullWidth multiline minRows={1} maxRows={6} variant="standard"
+            placeholder={recording ? `${t('Listening…', 'بسمعك…')} ${fmtTime(recordingTime)}` : t('Ask about a patient, a diagnosis, a drug or your schedule…', 'اسأل عن مريض، تشخيص، دواء أو مواعيدك…')}
+            InputProps={{ disableUnderline: true, sx: { py: 1, px: 0.5, fontSize: '0.95rem' } }}
           />
-          <Tooltip title={enableTTS ? (isArabic ? 'إيقاف الصوت' : 'Disable TTS') : (isArabic ? 'تفعيل الصوت' : 'Enable TTS')}>
-            <IconButton
-              onClick={() => setEnableTTS(!enableTTS)}
-              disabled={busy}
-              sx={{
-                color: enableTTS ? 'primary.main' : 'text.disabled',
-                bgcolor: enableTTS ? (t) => alpha(t.palette.primary.main, 0.1) : 'transparent',
-                transition: 'all 0.2s ease',
-                '&:hover': {
-                  bgcolor: enableTTS 
-                    ? (t) => alpha(t.palette.primary.main, 0.2)
-                    : (t) => alpha(t.palette.action.hover, 0.05),
-                  transform: 'scale(1.1)'
-                }
-              }}
-            >
-              {enableTTS ? <VolumeUpIcon /> : <VolumeOffIcon />}
-            </IconButton>
-          </Tooltip>
-          <Button
-            onClick={sendText}
-            variant="contained"
-            startIcon={<SendIcon />}
-            disabled={busy || isRecording || (!text.trim() && images.length === 0)}
+          <IconButton onClick={send} disabled={busy || ocrBusy || transcribing || (!recording && !text.trim() && !attachments.some((a) => a.text))}
+            aria-label={t('Send', 'إرسال')}
             sx={{
-              borderRadius: 3,
-              px: 3,
-              py: 1.5,
-              textTransform: 'none',
-              fontWeight: 700,
-              background: (t) => `linear-gradient(135deg, ${t.palette.primary.main} 0%, ${t.palette.primary.dark} 100%)`,
-              boxShadow: '0 4px 16px rgba(25, 118, 210, 0.3)',
-              '&:hover': {
-                background: (t) => `linear-gradient(135deg, ${t.palette.primary.dark} 0%, ${t.palette.primary.main} 100%)`,
-                boxShadow: '0 6px 20px rgba(25, 118, 210, 0.4)'
-              },
-              '&:disabled': {
-                background: (t) => alpha(t.palette.action.disabled, 0.12)
-              }
-            }}
-          >
-            {busy ? (isArabic ? '...إرسال' : 'Sending…') : (isArabic ? 'إرسال' : 'Send')}
-          </Button>
+              width: 44, height: 44, borderRadius: 3, color: '#fff',
+              background: (th) => `linear-gradient(135deg, ${th.palette.primary.main}, ${th.palette.primary.dark})`,
+              '&:hover': { filter: 'brightness(1.08)' },
+              '&.Mui-disabled': { background: (th) => alpha(th.palette.action.disabled, 0.15), color: 'action.disabled' },
+            }}>
+            {busy ? <CircularProgress size={20} color="inherit" /> : <SendRoundedIcon sx={{ transform: isArabic ? 'scaleX(-1)' : 'none' }} />}
+          </IconButton>
         </Stack>
       </Paper>
+      <Typography variant="caption" color="text.secondary" textAlign="center">
+        {t('Shafy supports, not replaces, your clinical judgement. Verify doses and critical values.', 'شافي بيساعدك ومش بديل عن قرارك الطبي. راجع الجرعات والقيم المهمة.')}
+      </Typography>
 
-      <Snackbar open={snack.open} autoHideDuration={4000} onClose={() => setSnack((s) => ({ ...s, open: false }))} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        <Alert severity={snack.severity} onClose={() => setSnack((s) => ({ ...s, open: false }))} sx={{ whiteSpace: 'pre-wrap' }}>
-          {snack.msg}
-        </Alert>
+      <Box component="style">{`
+        @keyframes askIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+        @keyframes askDot { 0%, 80%, 100% { transform: scale(0); opacity: .4; } 40% { transform: scale(1); opacity: 1; } }
+        @keyframes askPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(211,47,47,.35); } 50% { box-shadow: 0 0 0 8px rgba(211,47,47,0); } }
+      `}</Box>
+
+      <Snackbar open={snack.open} autoHideDuration={3500} onClose={() => setSnack((s) => ({ ...s, open: false }))} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+        <Alert severity={snack.severity} onClose={() => setSnack((s) => ({ ...s, open: false }))}>{snack.msg}</Alert>
       </Snackbar>
     </Box>
   );
