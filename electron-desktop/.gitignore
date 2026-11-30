@@ -9,4 +9,4 @@ database/*.db-wal
 database/*.db-shm
 .next/
 public/
-package.json
+/package.json

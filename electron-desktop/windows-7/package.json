@@ -1,0 +1,25 @@
+{
+  "name": "shafy-doctor-windows-7",
+  "version": "1.0.0",
+  "description": "Shafy Doctor online desktop edition for Windows 7",
+  "author": "Shafy",
+  "private": true,
+  "main": "main.js",
+  "build": {
+    "appId": "com.shafy.doctor.win7",
+    "productName": "Shafy Doctor Windows 7",
+    "electronVersion": "22.3.27",
+    "npmRebuild": false,
+    "files": ["main.js", "package.json"],
+    "win": {
+      "target": ["nsis", "portable"],
+      "icon": "../../public/logo.ico"
+    },
+    "nsis": {
+      "artifactName": "${productName} Setup ${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName} Portable ${version}.${ext}"
+    }
+  }
+}

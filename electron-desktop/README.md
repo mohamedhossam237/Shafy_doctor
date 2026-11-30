@@ -86,6 +86,12 @@ To migrate existing Firebase data:
 - macOS: `npm run dist` (creates DMG and ZIP)
 - Linux: `npm run dist` (creates AppImage and DEB)
 
+### Windows 7 edition
+
+From the project root, run `npm run desktop:dist:win7` on a modern Windows build machine with the desktop dependencies installed. The installer and portable executable are written to `electron-desktop/windows-7/dist/`. Both contain the 32-bit and 64-bit Windows builds.
+
+The Windows 7 edition opens `https://doctor.shafy.dev` and requires an internet connection. Sign in with the same Shafy Doctor account. This edition uses the hosted app's data. The regular desktop edition's SQLite database is separate. Electron 22 is the last version for Windows 7 and no longer receives security updates.
+
 ## Notes
 
 - Database is stored in app user data directory
