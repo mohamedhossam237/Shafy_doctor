@@ -15,7 +15,11 @@ import PlaceIcon from '@mui/icons-material/Place';
 import PhoneIcon from '@mui/icons-material/Phone';
 
 import { db } from '@/lib/firebase';
-import { doc, updateDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import {
+  doc,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { updateDoc, setDoc } from '@/lib/offlineFirestore';
 import EditHoursDialog from '@/components/Profile/EditHoursDialog';
 
 const isEgMobile = (v) => /^01[0-25]\d{8}$/.test(String(v || '').trim());

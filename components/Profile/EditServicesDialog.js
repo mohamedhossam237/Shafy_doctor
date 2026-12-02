@@ -10,7 +10,12 @@ import EditIcon from '@mui/icons-material/Edit';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 
-import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import {
+  doc,
+  getDoc,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { setDoc, updateDoc } from '@/lib/offlineFirestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/providers/AuthProvider';
 

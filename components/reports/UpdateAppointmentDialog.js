@@ -4,7 +4,11 @@ import {
   Dialog, DialogTitle, DialogContent, DialogActions,
   TextField, Button, Stack, Alert, MenuItem
 } from '@mui/material';
-import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import {
+  doc,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { updateDoc } from '@/lib/offlineFirestore';
 import { db } from '@/lib/firebase';
 
 export default function UpdateAppointmentDialog({ open, onClose, appointment, onSaved, isAr }) {

@@ -23,7 +23,10 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 
 import { db } from '@/lib/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
+import {
+  doc,
+} from 'firebase/firestore';
+import { updateDoc } from '@/lib/offlineFirestore';
 
 /* -------------------------------- helpers -------------------------------- */
 

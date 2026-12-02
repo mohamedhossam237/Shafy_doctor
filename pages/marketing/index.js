@@ -67,9 +67,6 @@ const AddInfographicDialog = dynamic(() => import('@/components/blogs/AddInfogra
 import {
   collection,
   getDocs,
-  addDoc,
-  updateDoc,
-  deleteDoc,
   doc,
   query,
   where,
@@ -78,6 +75,7 @@ import {
   serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
+import { addDoc, updateDoc, deleteDoc } from '@/lib/offlineFirestore';
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 
 const ARTICLE_COLLECTION = 'articles';

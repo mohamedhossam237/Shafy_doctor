@@ -48,8 +48,8 @@ import {
   getDoc,
   orderBy,
   limit,
-  getCountFromServer,
 } from 'firebase/firestore';
+import { getCountFromServer } from '@/lib/offlineFirestore';
 import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
 import globalCache, { readSessionCache, writeSessionCache } from '@/lib/cache';
 

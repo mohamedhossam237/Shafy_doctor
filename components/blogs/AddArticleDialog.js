@@ -29,7 +29,13 @@ import ImageIcon from '@mui/icons-material/Image';
 import LinkIcon from '@mui/icons-material/Link';
 
 import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp, doc, getDoc } from 'firebase/firestore';
+import {
+  collection,
+  serverTimestamp,
+  doc,
+  getDoc,
+} from 'firebase/firestore';
+import { addDoc } from '@/lib/offlineFirestore';
 import { useAuth } from '@/providers/AuthProvider';
 import RichTextEditor from '@/components/RichTextEditor';
 

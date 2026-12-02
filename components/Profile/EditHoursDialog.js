@@ -23,7 +23,10 @@ import CloseIcon from '@mui/icons-material/Close';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 
 import { db } from '@/lib/firebase';
-import { doc, updateDoc, setDoc } from 'firebase/firestore';
+import {
+  doc,
+} from 'firebase/firestore';
+import { updateDoc, setDoc } from '@/lib/offlineFirestore';
 
 /* ------------------------------- constants -------------------------------- */
 

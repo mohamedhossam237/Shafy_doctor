@@ -43,8 +43,14 @@ import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/providers/AuthProvider';
 import { db } from '@/lib/firebase';
 import {
-  collection, getDocs, query, where, doc, getDoc, updateDoc,
+  collection,
+  getDocs,
+  query,
+  where,
+  doc,
+  getDoc,
 } from 'firebase/firestore';
+import { updateDoc } from '@/lib/offlineFirestore';
 import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
 
 import {

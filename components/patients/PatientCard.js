@@ -17,7 +17,11 @@ import MoreVertIcon from '@mui/icons-material/MoreVert';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
 import PhoneIcon from '@mui/icons-material/Phone';
 import BloodtypeIcon from '@mui/icons-material/Bloodtype';
-import { deleteDoc, doc, getDoc } from 'firebase/firestore';
+import {
+  doc,
+  getDoc,
+} from 'firebase/firestore';
+import { deleteDoc } from '@/lib/offlineFirestore';
 import { db } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
 import UpdatePatientDialog from './UpdatePatientDialog';

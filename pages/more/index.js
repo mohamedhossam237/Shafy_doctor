@@ -25,7 +25,12 @@ import AppLayout from '@/components/AppLayout';
 import Protected from '@/components/Protected';
 import { useAuth } from '@/providers/AuthProvider';
 import { db } from '@/lib/firebase';
-import { collection, getCountFromServer, query, where } from 'firebase/firestore';
+import {
+  collection,
+  query,
+  where,
+} from 'firebase/firestore';
+import { getCountFromServer } from '@/lib/offlineFirestore';
 import globalCache from '@/lib/cache';
 
 // Icons

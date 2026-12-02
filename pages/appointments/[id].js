@@ -27,9 +27,15 @@ import ExtraFeeDialog from '@/components/reports/ExtraFeeDialog';
 import WhatsAppNotifyDialog from '@/components/reports/WhatsAppNotifyDialog';
 import { db } from '@/lib/firebase';
 import {
-  doc, getDoc, getDocs, query, where,
-  updateDoc, serverTimestamp, collection
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  where,
+  serverTimestamp,
+  collection,
 } from 'firebase/firestore';
+import { updateDoc } from '@/lib/offlineFirestore';
 import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
 
 /* ---------- helpers ---------- */

@@ -6,7 +6,11 @@ import Protected from '@/components/Protected';
 import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/providers/AuthProvider';
 import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import {
+  collection,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { addDoc } from '@/lib/offlineFirestore';
 import PatientForm from '@/components/patients/PatientForm';
 import PersonAddAlt1RoundedIcon from '@mui/icons-material/PersonAddAlt1Rounded';
 

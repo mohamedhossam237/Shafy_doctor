@@ -23,7 +23,11 @@ import MaleRoundedIcon from '@mui/icons-material/MaleRounded';
 import FemaleRoundedIcon from '@mui/icons-material/FemaleRounded';
 import BloodtypeRoundedIcon from '@mui/icons-material/BloodtypeRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
-import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import {
+  doc,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { updateDoc } from '@/lib/offlineFirestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/providers/AuthProvider';
 import HealthInfoSection from '@/components/patients/HealthInfoSection';

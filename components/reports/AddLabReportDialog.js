@@ -45,7 +45,6 @@ import SmartToyIcon from '@mui/icons-material/SmartToy';
 import { useAuth } from '@/providers/AuthProvider';
 import { auth, db, storage } from '@/lib/firebase';
 import {
-  addDoc,
   collection,
   getDocs,
   getDoc,
@@ -55,6 +54,7 @@ import {
   Timestamp,
   serverTimestamp,
 } from 'firebase/firestore';
+import { addDoc } from '@/lib/offlineFirestore';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 
 /** Reusable section wrapper */

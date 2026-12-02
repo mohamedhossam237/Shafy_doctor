@@ -18,8 +18,11 @@ import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
 import AppLayout from '@/components/AppLayout';
 import { db } from '@/lib/firebase';
 import {
-  doc, getDoc, setDoc, serverTimestamp
+  doc,
+  getDoc,
+  serverTimestamp,
 } from 'firebase/firestore';
+import { setDoc } from '@/lib/offlineFirestore';
 import { getAuth, onAuthStateChanged } from 'firebase/auth';
 
 export default function DoctorPaymentsSettings({ themeMode, setThemeMode }) {

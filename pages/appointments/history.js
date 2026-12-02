@@ -40,7 +40,18 @@ import Protected from '@/components/Protected';
 import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/providers/AuthProvider';
 import { db } from '@/lib/firebase';
-import { collection, getDocs, query, where, doc, getDoc, updateDoc, serverTimestamp, limit, or } from 'firebase/firestore';
+import {
+  collection,
+  getDocs,
+  query,
+  where,
+  doc,
+  getDoc,
+  serverTimestamp,
+  limit,
+  or,
+} from 'firebase/firestore';
+import { updateDoc } from '@/lib/offlineFirestore';
 import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
 import globalCache from '@/lib/cache';
 

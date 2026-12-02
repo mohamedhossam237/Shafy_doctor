@@ -4,7 +4,10 @@ import * as React from 'react';
 import { Stack, Grid, TextField, IconButton, Button } from '@mui/material';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import AddIcon from '@mui/icons-material/Add';
-import { doc, updateDoc } from 'firebase/firestore';
+import {
+  doc,
+} from 'firebase/firestore';
+import { updateDoc } from '@/lib/offlineFirestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/providers/AuthProvider';
 import BaseDialog from './BaseDialog';

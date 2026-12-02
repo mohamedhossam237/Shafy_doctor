@@ -36,7 +36,12 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/providers/AuthProvider';
 import { db, storage } from '@/lib/firebase';
-import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
+import {
+  doc,
+  getDoc,
+  arrayUnion,
+} from 'firebase/firestore';
+import { updateDoc } from '@/lib/offlineFirestore';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { getAuth, signOut } from 'firebase/auth';
 

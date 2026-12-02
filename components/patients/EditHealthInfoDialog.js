@@ -19,7 +19,10 @@ import {
   FormControlLabel,
   Radio,
 } from '@mui/material';
-import { doc, updateDoc } from 'firebase/firestore';
+import {
+  doc,
+} from 'firebase/firestore';
+import { updateDoc } from '@/lib/offlineFirestore';
 import { db } from '@/lib/firebase';
 
 export default function EditHealthInfoDialog({ open, onClose, patient, t, onSave, isArabic }) {

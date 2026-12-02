@@ -5,7 +5,11 @@ import {
   TextField, MenuItem, Button
 } from '@mui/material';
 import { db } from '@/lib/firebase';
-import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import {
+  doc,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { updateDoc } from '@/lib/offlineFirestore';
 
 const isEgMobile = (v) => /^01[0-25]\d{8}$/.test(String(v || '').trim());
 const isInstaPayId = (v) => /@/.test(String(v || ''));

@@ -22,7 +22,13 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 
 import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp, doc, getDoc } from 'firebase/firestore';
+import {
+  collection,
+  serverTimestamp,
+  doc,
+  getDoc,
+} from 'firebase/firestore';
+import { addDoc } from '@/lib/offlineFirestore';
 import { useAuth } from '@/providers/AuthProvider';
 
 export default function AddInfographicDialog({ open, onClose, onCreated }) {

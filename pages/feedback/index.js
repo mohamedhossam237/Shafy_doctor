@@ -6,7 +6,11 @@ import {
   Box, Container, Paper, Stack, Typography, TextField, Button, Snackbar, Alert
 } from '@mui/material';
 import RateReviewRoundedIcon from '@mui/icons-material/RateReviewRounded';
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import {
+  collection,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { addDoc } from '@/lib/offlineFirestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/providers/AuthProvider';
 import AppLayout from '@/components/AppLayout';

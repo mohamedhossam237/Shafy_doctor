@@ -34,7 +34,17 @@ import MedicalFileIntake from '@/components/patients/MedicalFileIntake';
 import Protected from '@/components/Protected';
 import AppLayout from '@/components/AppLayout';
 import { db } from '@/lib/firebase';
-import { doc, getDoc, updateDoc, collection, getDocs, query, where, orderBy, limit } from 'firebase/firestore';
+import {
+  doc,
+  getDoc,
+  collection,
+  getDocs,
+  query,
+  where,
+  orderBy,
+  limit,
+} from 'firebase/firestore';
+import { updateDoc } from '@/lib/offlineFirestore';
 import { useAuth } from '@/providers/AuthProvider';
 import AddLabReportDialog from '@/components/reports/AddLabReportDialog';
 import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';

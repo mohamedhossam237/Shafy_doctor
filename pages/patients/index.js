@@ -28,7 +28,14 @@ import Protected from '@/components/Protected';
 import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/providers/AuthProvider';
 import { db } from '@/lib/firebase';
-import { collection, getDocs, query, where, addDoc, serverTimestamp } from 'firebase/firestore';
+import {
+  collection,
+  getDocs,
+  query,
+  where,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { addDoc } from '@/lib/offlineFirestore';
 
 import dynamic from 'next/dynamic';
 import PatientSearchBar from '@/components/patients/PatientSearchBar';

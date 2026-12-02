@@ -31,8 +31,8 @@ import {
   query,
   orderBy,
   doc,
-  updateDoc,
 } from 'firebase/firestore';
+import { updateDoc } from '@/lib/offlineFirestore';
 
 /* -------------------------------- helpers -------------------------------- */
 

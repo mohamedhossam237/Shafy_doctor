@@ -15,9 +15,16 @@ import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/providers/AuthProvider';
 import { db } from '@/lib/firebase';
 import {
-  doc, collection, onSnapshot, orderBy, query, addDoc, serverTimestamp,
-  updateDoc, writeBatch, limit as qLimit
+  doc,
+  collection,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  writeBatch,
+  limit as qLimit,
 } from 'firebase/firestore';
+import { addDoc, updateDoc, commitBatch } from '@/lib/offlineFirestore';
 
 function toMillis(v){ if(!v) return Date.now(); if(typeof v==='number') return v; if(v.toDate) return v.toDate().getTime(); try{ return new Date(v).getTime()||Date.now(); }catch{ return Date.now(); } }
 
@@ -127,7 +134,7 @@ export default function ChatPage() {
     // If you store participants, increment others' counts on server via Cloud Function OR:
     // (Optional) client-side fetch & update for known participant IDs.
 
-    await batch.commit();
+    await commitBatch(batch);
   };
 
   return (

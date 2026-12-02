@@ -20,7 +20,11 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline';
 import { alpha } from '@mui/material/styles';
 import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import {
+  collection,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { addDoc } from '@/lib/offlineFirestore';
 import SectionWrapper from './SectionWrapper';
 
 export default function MedicationsSection({

@@ -34,12 +34,12 @@ import {
   collection,
   getDocs,
   getDoc,
-  addDoc,
   query,
   where,
   serverTimestamp,
   doc,
 } from "firebase/firestore";
+import { addDoc } from "@/lib/offlineFirestore";
 
 import ArrowBackIosNewIcon from "@mui/icons-material/ArrowBackIosNew";
 import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";

@@ -2,7 +2,10 @@
 
 import * as React from 'react';
 import { TextField, Grid } from '@mui/material';
-import { doc, updateDoc } from 'firebase/firestore';
+import {
+  doc,
+} from 'firebase/firestore';
+import { updateDoc } from '@/lib/offlineFirestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/providers/AuthProvider';
 import BaseDialog from './BaseDialog';

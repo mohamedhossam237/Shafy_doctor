@@ -44,10 +44,10 @@ import {
   query,
   where,
   doc,
-  updateDoc,
   serverTimestamp,
   getDoc,
 } from 'firebase/firestore';
+import { updateDoc } from '@/lib/offlineFirestore';
 import { getAppointmentTypeInfo, getTodayEgyptDate } from '@/lib/appointmentUtils';
 import { toDayKey } from '@/lib/dates';
 import globalCache, { readSessionCache, writeSessionCache } from '@/lib/cache';

@@ -35,12 +35,12 @@ import { useRouter } from 'next/router';
 import { db } from '@/lib/firebase';
 import {
   getDocs,
-  addDoc,
   serverTimestamp,
   collection,
   query,
   where,
 } from 'firebase/firestore';
+import { addDoc } from '@/lib/offlineFirestore';
 import { useAuth } from '@/providers/AuthProvider';
 import HealthInfoSection from '@/components/patients/HealthInfoSection';
 

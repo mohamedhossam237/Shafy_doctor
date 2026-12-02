@@ -42,7 +42,9 @@ function createFirestoreBackup(db, encrypt, decrypt) {
   const loadScopes = db.prepare('SELECT scope, synced_at FROM firestore_backup_scopes WHERE uid = ?');
   const loadDocuments = db.prepare('SELECT id, payload FROM firestore_backup_documents WHERE uid = ? AND scope = ? ORDER BY id');
 
-  const clearPending = db.prepare('DELETE FROM firestore_backup_pending WHERE uid = ? AND scope = ?');
+  const ackPendingBefore = db.prepare('DELETE FROM firestore_backup_pending WHERE uid = ? AND updated_at <= ?');
+  const removePendingDocument = db.prepare('DELETE FROM firestore_backup_pending WHERE uid = ? AND scope = ? AND id = ?');
+  const listPendingRows = db.prepare('SELECT scope, id, payload, updated_at FROM firestore_backup_pending WHERE uid = ? ORDER BY updated_at');
   const savePendingDocument = db.prepare(`
     INSERT INTO firestore_backup_pending (uid, scope, id, payload, updated_at) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT (uid, scope, id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at
@@ -50,11 +52,11 @@ function createFirestoreBackup(db, encrypt, decrypt) {
   const loadPending = db.prepare('SELECT scope, id, payload FROM firestore_backup_pending WHERE uid = ?');
   const countPending = db.prepare('SELECT COUNT(DISTINCT id) AS count FROM firestore_backup_pending WHERE uid = ?');
 
-  // A confirmed snapshot replaces the scope and settles its pending edits.
+  // A confirmed snapshot replaces the scope. Pending edits stay until Firestore
+  // acknowledges them (ackPending), so an edit lost from Firestore's own queue can be re-sent.
   const save = db.transaction((uid, scope, documents) => {
     saveScope.run(uid, scope, new Date().toISOString());
     removeDocuments.run(uid, scope);
-    clearPending.run(uid, scope);
     for (const { id, json } of documents) saveDocument.run(uid, scope, id, encrypt(json));
   });
 
@@ -82,6 +84,18 @@ function createFirestoreBackup(db, encrypt, decrypt) {
         byScope.get(scope).documents.set(id, { id, data: JSON.parse(decrypt(payload)), pending: true });
       }
       return [...byScope.values()].map(entry => ({ ...entry, documents: [...entry.documents.values()] }));
+    },
+    // Forget pending edits saved at or before `before` (ISO time): Firestore has confirmed them.
+    ackPending(uid, before) {
+      return ackPendingBefore.run(uid, before).changes;
+    },
+    removePending(uid, scope, id) {
+      removePendingDocument.run(uid, scope, id);
+    },
+    listPending(uid) {
+      return listPendingRows.all(uid).map(({ scope, id, payload, updated_at: updatedAt }) => ({
+        scope, id, updatedAt, json: decrypt(payload),
+      }));
     },
     status(uid) {
       const scopes = loadScopes.all(uid);
@@ -131,6 +145,20 @@ function setupFirestoreBackup(db, getAppWindow, getAppOrigin) {
     validateRequest(event, uid);
     validateDocuments(scope, documents);
     backup.savePending(uid, scope, documents);
+  });
+  ipcMain.handle('firestore-backup:ack-pending', (event, uid, before) => {
+    validateRequest(event, uid);
+    if (typeof before !== 'string' || Number.isNaN(Date.parse(before))) throw new Error('Invalid time.');
+    return backup.ackPending(uid, before);
+  });
+  ipcMain.handle('firestore-backup:list-pending', (event, uid) => {
+    validateRequest(event, uid);
+    return backup.listPending(uid);
+  });
+  ipcMain.handle('firestore-backup:remove-pending', (event, uid, scope, id) => {
+    validateRequest(event, uid);
+    if (!scopeNames.has(scope) || typeof id !== 'string') throw new Error('Invalid pending edit.');
+    backup.removePending(uid, scope, id);
   });
   ipcMain.handle('firestore-backup:status', (event, uid) => {
     validateRequest(event, uid);

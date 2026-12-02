@@ -23,9 +23,15 @@ import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/providers/AuthProvider';
 import { db } from '@/lib/firebase';
 import {
-  doc, getDoc, setDoc, updateDoc, serverTimestamp,
-  collection, getDocs, query, where
+  doc,
+  getDoc,
+  serverTimestamp,
+  collection,
+  getDocs,
+  query,
+  where,
 } from 'firebase/firestore';
+import { setDoc, updateDoc } from '@/lib/offlineFirestore';
 
 import EditHoursDialog from '@/components/Profile/EditHoursDialog';
 

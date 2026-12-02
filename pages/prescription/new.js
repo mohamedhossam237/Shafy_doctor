@@ -55,11 +55,10 @@ import {
   onSnapshot,
   doc,
   getDoc,
-  addDoc,
-  updateDoc,
   arrayUnion,
   serverTimestamp,
 } from 'firebase/firestore';
+import { addDoc, updateDoc } from '@/lib/offlineFirestore';
 import AppLayout from '@/components/AppLayout';
 import Protected from '@/components/Protected';
 import { useAuth } from '@/providers/AuthProvider';

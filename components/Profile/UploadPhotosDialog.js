@@ -3,7 +3,11 @@
 import * as React from 'react';
 import { Stack, Button, Typography, Alert } from '@mui/material';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { arrayUnion, doc, updateDoc } from 'firebase/firestore';
+import {
+  arrayUnion,
+  doc,
+} from 'firebase/firestore';
+import { updateDoc } from '@/lib/offlineFirestore';
 import { storage, db } from '@/lib/firebase';
 import { useAuth } from '@/providers/AuthProvider';
 import BaseDialog from './BaseDialog';
