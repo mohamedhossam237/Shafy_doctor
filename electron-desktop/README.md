@@ -88,9 +88,9 @@ To migrate existing Firebase data:
 
 ### Windows 7 edition
 
-From the project root, run `npm run desktop:dist:win7` on a modern Windows build machine with the desktop dependencies installed. The installer and portable executable are written to `electron-desktop/windows-7/dist/`. Both contain the 32-bit and 64-bit Windows builds.
+From the project root, run `npm run desktop:dist:win7` on a modern Windows build machine with the desktop dependencies installed. It builds the Next.js app, copies the static pages into `windows-7/app/` (`windows-7/prepare.js`) and writes the installer and portable executable to `electron-desktop/windows-7/dist/`. Both contain the 32-bit and 64-bit Windows builds.
 
-The Windows 7 edition opens `https://doctor.shafy.dev` and requires an internet connection. Sign in with the same Shafy Doctor account. This edition uses the hosted app's data. The regular desktop edition's SQLite database is separate. Electron 22 is the last version for Windows 7 and no longer receives security updates.
+The Windows 7 edition runs on Electron 22, whose Node.js is too old for the Next.js server. Every page of the app is static, so `windows-7/local-server.js` serves them from the computer at `http://localhost:3002` and the app opens without internet. Requests to `/api/*` (Ask Shafy, articles, marketing tools) are forwarded to `https://doctor.shafy.dev` and need internet. Firestore data is backed up to the same encrypted SQLite tables as the regular edition, through sql.js (SQLite compiled to WebAssembly, `windows-7/sqlite-file.js`), so no native module has to be compiled for each architecture. The database is `%APPDATA%\shafy-doctor-windows-7\database\shafy-doctor.db`. Electron 22 is the last version for Windows 7 and no longer receives security updates.
 
 ## Notes
 

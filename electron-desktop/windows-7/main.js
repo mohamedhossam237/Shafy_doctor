@@ -1,13 +1,25 @@
+const fs = require('fs');
+const path = require('path');
 const { app, BrowserWindow, dialog, session, shell } = require('electron');
+const { openDatabase } = require('./sqlite-file');
+const { startLocalServer } = require('./local-server');
 
-const appUrl = new URL('https://doctor.shafy.dev/');
-const webPreferences = {
+// The app is served from this computer (see local-server.js) so it opens without internet.
+// A fixed port keeps the same origin, and with it Firebase's sign-in and offline cache.
+// Firebase allows sign-in from "localhost" by default.
+const LOCAL_PORT = 3002;
+const buildDir = path.join(__dirname, 'app');
+const hasLocalBuild = fs.existsSync(path.join(buildDir, 'routes-manifest.json'));
+const appUrl = new URL(hasLocalBuild ? `http://localhost:${LOCAL_PORT}/` : 'https://doctor.shafy.dev/');
+// Only the main window gets the preload that reaches the local SQLite database.
+const popupPreferences = {
   nodeIntegration: false,
   contextIsolation: true,
   sandbox: true,
   webSecurity: true,
   webviewTag: false,
 };
+const webPreferences = { ...popupPreferences, preload: path.join(__dirname, 'preload.js') };
 
 function parseUrl(url) {
   try {
@@ -33,10 +45,10 @@ function configureNavigation(contents) {
     // Report and prescription printing write into a blank popup.
     const blankPopup = destination?.protocol === 'about:' && destination.pathname === 'blank';
     if (destination?.origin === appUrl.origin || blankPopup) {
-      return { action: 'allow', overrideBrowserWindowOptions: { webPreferences } };
+      return { action: 'allow', overrideBrowserWindowOptions: { webPreferences: popupPreferences } };
     }
 
-    if (['https:', 'mailto:', 'tel:'].includes(destination?.protocol)) {
+    if (['https:', 'mailto:', 'tel:', 'whatsapp:'].includes(destination?.protocol)) {
       shell.openExternal(destination.href).catch(error => console.error('Could not open link:', error.message));
     }
     return { action: 'deny' };
@@ -86,6 +98,13 @@ function configurePermissions() {
 }
 
 let mainWindow;
+let database;
+
+async function setupLocalData() {
+  database = await openDatabase(path.join(app.getPath('userData'), 'database', 'shafy-doctor.db'));
+  const { setupFirestoreBackup } = require('./shared/firestore-backup');
+  setupFirestoreBackup(database, () => mainWindow, () => appUrl.origin);
+}
 
 async function openApp() {
   const window = new BrowserWindow({
@@ -108,7 +127,7 @@ async function openApp() {
       return;
     } catch (error) {
       if (window.isDestroyed()) return;
-      console.error('Could not load Shafy Doctor:', error.code);
+      console.error('Could not load Shafy Doctor:', error.code || error.message);
       const { response } = await dialog.showMessageBox({
         type: 'error',
         title: 'Shafy Doctor',
@@ -136,8 +155,16 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('web-contents-created', (event, contents) => configureNavigation(contents));
   app.on('window-all-closed', () => app.quit());
-  app.whenReady().then(() => {
+  app.on('will-quit', () => database?.flush());
+  app.whenReady().then(async () => {
     configurePermissions();
+    if (hasLocalBuild) await startLocalServer(buildDir, LOCAL_PORT);
+    try {
+      await setupLocalData();
+    } catch (error) {
+      // The app still works online without the local backup.
+      console.error('Could not open the local database:', error.message);
+    }
     return openApp();
   }).catch(error => {
     dialog.showErrorBox('Shafy Doctor', error.message);

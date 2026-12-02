@@ -1,7 +1,7 @@
 {
   "name": "shafy-doctor-windows-7",
   "version": "1.0.0",
-  "description": "Shafy Doctor online desktop edition for Windows 7",
+  "description": "Shafy Doctor desktop edition for Windows 7 (works offline, local SQLite backup)",
   "author": "Shafy",
   "private": true,
   "main": "main.js",
@@ -10,9 +10,20 @@
     "productName": "Shafy Doctor Windows 7",
     "electronVersion": "22.3.27",
     "npmRebuild": false,
-    "files": ["main.js", "package.json"],
+    "files": [
+      "main.js",
+      "preload.js",
+      "sqlite-file.js",
+      "local-server.js",
+      "shared/**/*",
+      "app/**/*",
+      "package.json"
+    ],
     "win": {
-      "target": ["nsis", "portable"],
+      "target": [
+        "nsis",
+        "portable"
+      ],
       "icon": "../../public/logo.ico"
     },
     "nsis": {
@@ -20,6 +31,13 @@
     },
     "portable": {
       "artifactName": "${productName} Portable ${version}.${ext}"
-    }
+    },
+    "asar": false
+  },
+  "dependencies": {
+    "sql.js": "^1.13.0"
+  },
+  "scripts": {
+    "prepare-app": "node prepare.js"
   }
 }

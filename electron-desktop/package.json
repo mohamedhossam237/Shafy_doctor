@@ -15,7 +15,7 @@
     "start": "electron .",
     "pack": "npm run prebuild && electron-builder --dir",
     "dist": "npm run prebuild && electron-builder",
-    "dist:win7": "electron-builder --projectDir windows-7 --win --x64 --ia32 --publish never",
+    "dist:win7": "node windows-7/prepare.js && electron-builder --projectDir windows-7 --win --x64 --ia32 --publish never",
     "postinstall": "electron-builder install-app-deps"
   },
   "build": {
