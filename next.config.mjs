@@ -11,6 +11,18 @@ const nextConfig = {
       'recharts',
     ],
   },
+  // transformers.js runs in the browser (local Word-file search in Ask Shafy): keep its Node-only
+  // backends out of the client bundle.
+  webpack: (config, { isServer }) => {
+    if (!isServer) {
+      config.resolve.alias = {
+        ...config.resolve.alias,
+        sharp$: false,
+        'onnxruntime-node$': false,
+      };
+    }
+    return config;
+  },
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: 'i.ibb.co' },

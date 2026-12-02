@@ -18,6 +18,8 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import PauseIcon from '@mui/icons-material/Pause';
 import CheckIcon from '@mui/icons-material/Check';
+import DescriptionRoundedIcon from '@mui/icons-material/DescriptionRounded';
+import LocalDocsPanel from '@/components/AskShafy/LocalDocsPanel';
 
 import { auth, db } from '@/lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -138,11 +140,33 @@ export default function AskShafyChat({ lang = 'ar' }) {
   const recordingIntervalRef = React.useRef(null);
 
   // TTS playback state
-  const [enableTTS, setEnableTTS] = React.useState(true);
+  // Voice replies are off until the doctor turns them on; the choice is remembered on this device.
+  const [enableTTS, setEnableTTS] = React.useState(false);
+  React.useEffect(() => {
+    try { if (localStorage.getItem('shafy.tts.enabled') === '1') setEnableTTS(true); } catch { }
+  }, []);
+  const toggleTTS = () => {
+    setEnableTTS((v) => {
+      try { localStorage.setItem('shafy.tts.enabled', v ? '0' : '1'); } catch { }
+      return !v;
+    });
+  };
   const audioPlayerRef = React.useRef(null);
   const [playingAudioId, setPlayingAudioId] = React.useState(null);
   const [copiedMessageId, setCopiedMessageId] = React.useState(null);
   const [ttsGenerating, setTtsGenerating] = React.useState(false);
+
+  // Word files on this device (indexed locally, see LocalDocsPanel)
+  const localIndexRef = React.useRef(null);
+  const [localReady, setLocalReady] = React.useState(false);
+  const [localEnabled, setLocalEnabled] = React.useState(true);
+  React.useEffect(() => {
+    try { if (localStorage.getItem('shafy.localDocs.enabled') === '0') setLocalEnabled(false); } catch { }
+  }, []);
+  const changeLocalEnabled = (v) => {
+    setLocalEnabled(v);
+    try { localStorage.setItem('shafy.localDocs.enabled', v ? '1' : '0'); } catch { }
+  };
 
   const scrollRef = React.useRef(null);
   const inputRef = React.useRef(null);
@@ -391,6 +415,17 @@ export default function AskShafyChat({ lang = 'ar' }) {
     setTtsGenerating(enableTTS);
 
     try {
+      // Search the doctor's Word files on this device; only the best passages go with the question.
+      let localSources = [];
+      if (localEnabled && localReady && localIndexRef.current && msg) {
+        try {
+          const hits = await localIndexRef.current.search(msg, 5);
+          localSources = hits.map((h, i) => ({ ref: `D${i + 1}`, file: h.path, text: h.text, score: h.score }));
+        } catch (e) {
+          console.warn('Local file search failed:', e);
+        }
+      }
+
       const token = await auth.currentUser.getIdToken();
       const r = await fetch('/api/ask-shafy', {
         method: 'POST',
@@ -401,6 +436,7 @@ export default function AskShafyChat({ lang = 'ar' }) {
           ocrTexts,
           lang,
           doctorContext, // optional (server builds its own too)
+          localDocuments: localSources,
           enable_tts: enableTTS, // Request TTS audio generation
         }),
       });
@@ -413,6 +449,7 @@ export default function AskShafyChat({ lang = 'ar' }) {
         id: assistantMessageId,
         role: 'assistant',
         text: j.text,
+        localSources: localSources.filter((s) => String(j.text || '').includes(`[${s.ref}]`)),
         ttsAudioBase64: j.tts_audio_base64 || null,
         ttsAudioMimeType: j.tts_audio_mime_type || 'audio/mpeg',
         timestamp: new Date(),
@@ -536,6 +573,14 @@ export default function AskShafyChat({ lang = 'ar' }) {
 
   return (
     <Box dir={dir} sx={{ height: 'calc(100dvh - 360px)', minHeight: 500, display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <LocalDocsPanel
+        uid={user?.uid}
+        isArabic={isArabic}
+        indexRef={localIndexRef}
+        enabled={localEnabled}
+        onEnabledChange={changeLocalEnabled}
+        onReadyChange={setLocalReady}
+      />
       <Paper
         ref={scrollRef}
         elevation={0}
@@ -639,6 +684,25 @@ export default function AskShafyChat({ lang = 'ar' }) {
                     <Typography sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: '0.95rem' }}>
                       {m.text}
                     </Typography>
+
+                    {/* Passages from the doctor's own Word files that the answer cites */}
+                    {m.role === 'assistant' && m.localSources?.length > 0 && (
+                      <Stack spacing={0.75} sx={{ mt: 1.5, pt: 1, borderTop: (t) => `1px dashed ${alpha(t.palette.divider, 0.8)}` }}>
+                        <Typography variant="caption" fontWeight={800} color="text.secondary">
+                          {isArabic ? 'من ملفاتك على الجهاز:' : 'From your files on this device:'}
+                        </Typography>
+                        {m.localSources.map((s) => (
+                          <Tooltip key={s.ref} title={<span style={{ whiteSpace: 'pre-wrap' }}>{s.text}</span>} placement="top">
+                            <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ cursor: 'help' }}>
+                              <DescriptionRoundedIcon sx={{ fontSize: 16, color: 'primary.main', mt: '2px' }} />
+                              <Typography variant="caption" sx={{ lineHeight: 1.5 }}>
+                                <b>[{s.ref}] {s.file}</b> — {s.text.length > 140 ? `${s.text.slice(0, 140)}…` : s.text}
+                              </Typography>
+                            </Stack>
+                          </Tooltip>
+                        ))}
+                      </Stack>
+                    )}
                     
                     {/* Timestamp */}
                     {m.timestamp && (
@@ -953,7 +1017,7 @@ export default function AskShafyChat({ lang = 'ar' }) {
           />
           <Tooltip title={enableTTS ? (isArabic ? 'إيقاف الصوت' : 'Disable TTS') : (isArabic ? 'تفعيل الصوت' : 'Enable TTS')}>
             <IconButton
-              onClick={() => setEnableTTS(!enableTTS)}
+              onClick={toggleTTS}
               disabled={busy}
               sx={{
                 color: enableTTS ? 'primary.main' : 'text.disabled',
