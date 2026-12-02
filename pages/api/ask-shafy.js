@@ -874,6 +874,7 @@ export default async function handler(req) {
       ocrTexts = [],
       doctorContext = '',
       lang = 'ar',
+      localDocuments = [],          // [{ ref: 'D1', file, text }] passages the browser found in the doctor's own Word files
 
       // translation mode extras
       items,
@@ -1184,9 +1185,31 @@ export default async function handler(req) {
       ? 'تذكر: أجب مباشرة على السؤال المطروح. لا تخرج عن الموضوع. استخدم فقط البيانات المرفقة. إذا لم تكن المعلومات متاحة، قل "المعلومات غير متاحة".'
       : 'Remember: Answer the question directly. Do not go off-topic. Use only attached data. If information is not available, say "Information not available".';
     
+    // Passages from Word files on the doctor's device (searched in the browser; only these few are sent).
+    const localDocs = (Array.isArray(localDocuments) ? localDocuments : [])
+      .slice(0, 8)
+      .map((d, i) => ({
+        ref: /^D\d{1,2}$/.test(String(d?.ref || '')) ? String(d.ref) : `D${i + 1}`,
+        file: trimTo(String(d?.file || ''), 200),
+        text: trimTo(String(d?.text || ''), 1500),
+      }))
+      .filter((d) => d.text);
+    const localDocsBlock = localDocs.length
+      ? [
+        isArabic
+          ? 'مقتطفات من ملفات Word الخاصة بالطبيب على جهازه (بيانات مسموح استخدامها في الإجابة):'
+          : "Excerpts from the doctor's own Word files on their device (data you may use in the answer):",
+        ...localDocs.map((d) => `[${d.ref}] ${d.file}\n${d.text}`),
+        isArabic
+          ? 'لو السؤال عن محتوى هذه الملفات، أجب منها فقط واذكر رقم المقتطف بين قوسين مثل [D1] بعد كل معلومة مأخوذة منه. لا تذكر رقم مقتطف لم تستخدمه. لو المقتطفات لا تحتوي الإجابة، قل إنها غير موجودة في ملفاته.'
+          : 'If the question is about these files, answer from them only and cite the excerpt number in brackets, like [D1], after each fact taken from it. Do not cite an excerpt you did not use. If the excerpts do not contain the answer, say it is not in their files.',
+      ].join('\n\n')
+      : '';
+
     const systemParts = [baseSystem];
     if (serverCtx && !agentSystemPrompt) systemParts.push(serverCtx);
     if (doctorContext) systemParts.push(`${clientCtxLabel}\n${trimTo(String(doctorContext || ''))}`);
+    if (localDocsBlock) systemParts.push(localDocsBlock);
     if (citationsBlock) systemParts.push(citationsBlock);
     if (medicalSourcesBlock) systemParts.push(medicalSourcesBlock);
     if (serverCtx && enable_rag) systemParts.push(ragInstructions);

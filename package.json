@@ -17,6 +17,7 @@
     "@emotion/react": "^11.14.0",
     "@emotion/server": "^11.11.0",
     "@emotion/styled": "^11.14.1",
+    "@huggingface/transformers": "^3.8.1",
     "@langchain/core": "^0.3.72",
     "@langchain/deepseek": "^0.1.0",
     "@mui/icons-material": "^7.3.1",
