@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { auth, googleProvider } from '@/lib/firebase';
 import globalCache from '@/lib/cache';
+import { startDesktopFirestoreBackup } from '@/lib/desktopFirestoreBackup';
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -34,6 +35,12 @@ export default function AuthProvider({ children }) {
     });
     return () => unsub();
   }, []);
+
+  const uid = user?.uid;
+  useEffect(() => {
+    const backup = window.electronAPI?.firestoreBackup;
+    if (uid && backup) return startDesktopFirestoreBackup(uid, backup);
+  }, [uid]);
 
   const value = useMemo(
     () => ({

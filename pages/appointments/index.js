@@ -51,6 +51,7 @@ import {
 import { getAppointmentTypeInfo, getTodayEgyptDate } from '@/lib/appointmentUtils';
 import { toDayKey } from '@/lib/dates';
 import globalCache, { readSessionCache, writeSessionCache } from '@/lib/cache';
+import { readDesktopRecords } from '@/lib/desktopFirestoreBackup';
 
 /* ---------------- utils ---------------- */
 
@@ -802,6 +803,12 @@ export default function AppointmentsPage() {
         [...snapOldDate.docs, ...snapNewDate.docs].forEach((docSnap) => {
           map.set(docSnap.id, { id: docSnap.id, ...docSnap.data() });
         });
+        // Desktop app offline with a cold Firestore cache: use the local SQLite copy.
+        if (map.size === 0 && !navigator.onLine) {
+          const localRows = await readDesktopRecords(user.uid, ['appointments-uid', 'appointments-id']);
+          if (cancelled) return;
+          (localRows || []).forEach((row) => map.set(row.id, row));
+        }
         const initialRows = Array.from(map.values());
 
         const uniqueMap = new Map();

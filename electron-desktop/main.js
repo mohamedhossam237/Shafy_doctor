@@ -2,12 +2,14 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const { initDatabase, getDatabase } = require('./database/init');
 const { setupIPC } = require('./database/ipc-handlers');
+const { setupFirestoreBackup } = require('./database/firestore-backup');
 const { setupAppointmentSync } = require('./services/appointment-sync');
 const { setupArticleSync } = require('./services/article-sync');
 const { setupAuthService, setMainWindowRef } = require('./services/auth-service');
 const { startNextServer, stopNextServer } = require('./services/next-server');
 
 let mainWindow;
+let appOrigin;
 let db;
 
 // Enforce single instance lock to prevent port clashes
@@ -32,6 +34,7 @@ if (!gotTheLock) {
       
       // Setup IPC handlers for database operations
       setupIPC(db);
+      setupFirestoreBackup(db, () => mainWindow, () => appOrigin);
       
       // Setup authentication service (must be before sync services)
       setupAuthService(db);
@@ -115,17 +118,35 @@ function createWindow(serverUrl = null) {
   mainWindow.removeMenu();
   mainWindow.setMenuBarVisibility(false);
 
-  // Open external links (whatsapp, external protocols, outside domains) in system browser
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://wa.me/') || url.startsWith('whatsapp:') || url.startsWith('mailto:') || url.startsWith('tel:') || !url.includes('localhost')) {
-      shell.openExternal(url);
-      return { action: 'deny' };
-    }
-    return { action: 'allow' };
-  });
-
   // Load the app - use provided serverUrl or default to dev port
-  const url = serverUrl || (isDev ? 'http://localhost:3000' : 'http://localhost:3001');
+  const url = serverUrl || (isDev ? 'http://localhost:3000' : 'http://127.0.0.1:3001');
+  appOrigin = new URL(url).origin;
+
+  function openExternalLink(target) {
+    if (['https:', 'http:', 'mailto:', 'tel:', 'whatsapp:'].includes(target.protocol)) {
+      shell.openExternal(target.href).catch(error => console.error('Could not open link:', error.code));
+    }
+  }
+
+  mainWindow.webContents.setWindowOpenHandler(({ url: target }) => {
+    const destination = new URL(target || 'about:blank');
+    const printWindow = destination.protocol === 'about:' && destination.pathname === 'blank';
+    if (destination.origin === appOrigin || printWindow) {
+      return { action: 'allow', overrideBrowserWindowOptions: { webPreferences: { preload: undefined } } };
+    }
+    openExternalLink(destination);
+    return { action: 'deny' };
+  });
+  mainWindow.webContents.on('will-navigate', (event, target) => {
+    const destination = new URL(target);
+    if (destination.origin !== appOrigin) {
+      event.preventDefault();
+      openExternalLink(destination);
+    }
+  });
+  mainWindow.webContents.on('will-redirect', (event, target, _isInPlace, isMainFrame) => {
+    if (isMainFrame && new URL(target).origin !== appOrigin) event.preventDefault();
+  });
   console.log(`Loading app from: ${url}`);
   
   // Handle navigation errors
@@ -170,7 +191,7 @@ function createWindow(serverUrl = null) {
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) {
     const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
-    const serverUrl = isDev ? 'http://localhost:3000' : 'http://localhost:3001';
+    const serverUrl = isDev ? 'http://localhost:3000' : 'http://127.0.0.1:3001';
     createWindow(serverUrl);
   }
 });

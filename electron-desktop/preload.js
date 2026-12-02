@@ -3,6 +3,13 @@ const { contextBridge, ipcRenderer } = require('electron');
 // Expose protected methods that allow the renderer process to use
 // the ipcRenderer without exposing the entire object
 contextBridge.exposeInMainWorld('electronAPI', {
+  firestoreBackup: {
+    save: (uid, scope, documents) => ipcRenderer.invoke('firestore-backup:save', uid, scope, documents),
+    savePending: (uid, scope, documents) => ipcRenderer.invoke('firestore-backup:save-pending', uid, scope, documents),
+    read: (uid, scopes) => ipcRenderer.invoke('firestore-backup:read', uid, scopes),
+    status: (uid) => ipcRenderer.invoke('firestore-backup:status', uid),
+  },
+
   // Database operations
   db: {
     // Patients

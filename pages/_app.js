@@ -7,6 +7,7 @@ import { AppCacheProvider } from '@mui/material-nextjs/v14-pagesRouter';
 import { ThemeProvider, CssBaseline } from '@mui/material';
 import theme from '@/theme';
 import AuthProvider from '@/providers/AuthProvider';
+import DesktopSyncStatus from '@/components/DesktopSyncStatus';
 import '@/styles/globals.css';
 
 function RouteProgressBar() {
@@ -96,6 +97,7 @@ export default function MyApp(props) {
         <RouteProgressBar />
         <AuthProvider>
           <Component {...pageProps} />
+          <DesktopSyncStatus />
         </AuthProvider>
       </ThemeProvider>
     </AppCacheProvider>

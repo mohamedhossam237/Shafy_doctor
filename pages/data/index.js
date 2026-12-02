@@ -21,6 +21,11 @@ export default function DataPrivacyPage() {
   const [isArabic, setIsArabic] = React.useState(true);
   const [snack, setSnack] = React.useState({ open: false, msg: '', severity: 'success' });
   const [downloading, setDownloading] = React.useState(false);
+  const [hasLocalBackup, setHasLocalBackup] = React.useState(false);
+
+  React.useEffect(() => {
+    setHasLocalBackup(Boolean(window.electronAPI?.firestoreBackup));
+  }, []);
 
   React.useEffect(() => {
     const q = router?.query || {};
@@ -31,30 +36,40 @@ export default function DataPrivacyPage() {
 
   const label = React.useCallback((en, ar) => (isArabic ? ar : en), [isArabic]);
 
-  const downloadData = async () => {
+  const downloadData = async (local = false) => {
     if (!user?.uid) return;
     setDownloading(true);
     try {
       const doctorUID = user.uid;
-      const [patientsSnap, apptsSnap, reportsSnap] = await Promise.all([
-        getDocs(query(collection(db, 'patients'), where('registeredBy', '==', doctorUID))),
-        getDocs(query(collection(db, 'appointments'), where('doctorUID', '==', doctorUID))),
-        getDocs(query(collection(db, 'clinic_reports'), where('doctorUID', '==', doctorUID))),
-      ]);
-
       const payload = {
         exportedAt: new Date().toISOString(),
         doctorUID,
-        patients: patientsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-        appointments: apptsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-        clinic_reports: reportsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       };
+      if (local) {
+        payload.scopes = await window.electronAPI.firestoreBackup.read(doctorUID);
+        if (payload.scopes.length === 0) {
+          setSnack({ open: true, severity: 'info', msg: label(
+            'Connect to the internet to sync your first local backup.',
+            'اتصل بالإنترنت لمزامنة أول نسخة محلية.',
+          ) });
+          return;
+        }
+      } else {
+        const [patientsSnap, apptsSnap, reportsSnap] = await Promise.all([
+          getDocs(query(collection(db, 'patients'), where('registeredBy', '==', doctorUID))),
+          getDocs(query(collection(db, 'appointments'), where('doctorUID', '==', doctorUID))),
+          getDocs(query(collection(db, 'clinic_reports'), where('doctorUID', '==', doctorUID))),
+        ]);
+        payload.patients = patientsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        payload.appointments = apptsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        payload.clinic_reports = reportsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      }
 
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `export_${doctorUID}_${Date.now()}.json`;
+      a.download = `${local ? 'local_backup' : 'export'}_${doctorUID}_${Date.now()}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -96,12 +111,17 @@ export default function DataPrivacyPage() {
                   <Button
                     startIcon={<CloudDownloadRoundedIcon />}
                     variant="contained"
-                    onClick={downloadData}
+                    onClick={() => downloadData()}
                     disabled={downloading}
                     sx={{ borderRadius: 2 }}
                   >
                     {downloading ? label('Preparing...', 'جارٍ التحضير...') : label('Download my data (JSON)', 'تنزيل البيانات (JSON)')}
                   </Button>
+                  {hasLocalBackup && (
+                    <Button variant="outlined" disabled={downloading} onClick={() => downloadData(true)}>
+                      {label('Export local backup (JSON)', 'تصدير النسخة المحلية (JSON)')}
+                    </Button>
+                  )}
                   <Button
                     startIcon={<DeleteForeverRoundedIcon />}
                     variant="outlined"

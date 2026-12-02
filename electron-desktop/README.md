@@ -4,17 +4,17 @@ Desktop version of Shafy Doctor built with Electron, React, and SQLite.
 
 ## Features
 
-- **Local Data Storage**: All data (patients, reports, articles, doctor profile) stored locally in SQLite
-- **Appointment Sync**: Appointments can be synced to/from Firebase (online)
-- **Offline First**: Works completely offline except for appointment syncing
-- **Fast & Secure**: SQLite provides fast local queries and data privacy
+- **Local application**: The regular desktop app serves the interface from a Next.js server on the device.
+- **Encrypted SQLite backup**: Once signed in, the desktop app saves Firestore-confirmed patients, appointments, reports, clinic reports, articles, doctor profile and message threads in the local database. Firebase permissions determine which records sync.
+- **Offline edits**: Firestore's on-device cache keeps the app usable offline and sends queued edits when the connection returns. Edits Firestore has not confirmed yet are also saved to SQLite (`firestore_backup_pending`) and cleared once a confirmed snapshot arrives. A badge shows when the app is offline or has changes waiting to sync.
+- **Offline backup access**: Open **Data & Privacy** and choose **Export local backup (JSON)** after the first online sync. The export includes the last confirmed sync time for each data group.
 
 ## Architecture
 
 - **Main Process**: Electron main process (`main.js`) handles database operations and IPC
 - **Renderer Process**: React app (Next.js) runs in renderer process
 - **Database**: SQLite database stored in user data directory
-- **Sync**: Firebase used only for appointment synchronization (optional)
+- **Sync**: The interface uses Firebase Auth, Firestore and Firebase Storage. The desktop backup follows confirmed Firestore snapshots. Unconfirmed edits are kept in a separate pending table. Firebase Storage attachments are outside the SQLite backup.
 
 ## Setup
 
@@ -95,6 +95,4 @@ The Windows 7 edition opens `https://doctor.shafy.dev` and requires an internet 
 ## Notes
 
 - Database is stored in app user data directory
-- Appointments can optionally sync to Firebase
-- All other data stays local for privacy and performance
-- Backup database regularly (stored in `app.getPath('userData')/database/`)
+- SQLite backups are stored under `app.getPath('userData')/database/`. Export a JSON copy from **Data & Privacy** for use on another device.

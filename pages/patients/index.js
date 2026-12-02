@@ -35,6 +35,7 @@ import PatientSearchBar from '@/components/patients/PatientSearchBar';
 import PatientCard from '@/components/patients/PatientCard';
 import PatientListEmpty from '@/components/patients/PatientListEmpty';
 import globalCache, { readSessionCache, writeSessionCache } from '@/lib/cache';
+import { readDesktopRecords } from '@/lib/desktopFirestoreBackup';
 
 const AddPatientDialog = dynamic(() => import('@/components/patients/AddPatientDialog'), {
   ssr: false,
@@ -76,8 +77,25 @@ export default function PatientsIndexPage() {
 
     let isMounted = true;
 
+    function formatPatients(records) {
+      return records.filter(
+        (p) => (typeof p.phone === 'string' && p.phone.trim() !== '') ||
+          (typeof p.mobile === 'string' && p.mobile.trim() !== '')
+      ).sort((a, b) =>
+        String(a?.name ?? '').localeCompare(String(b?.name ?? ''), undefined, { sensitivity: 'base' })
+      );
+    }
+
     (async () => {
       try {
+        if (!cached && !navigator.onLine) {
+          const localRows = await readDesktopRecords(user.uid, ['patients-associated', 'patients-registered']);
+          if (!isMounted) return;
+          if (localRows) {
+            setPatients(formatPatients(localRows));
+            setLoading(false);
+          }
+        }
         const patientsCol = collection(db, 'patients');
         const q1 = query(patientsCol, where('associatedDoctors', 'array-contains', user.uid));
         const q2 = query(patientsCol, where('registeredBy', '==', user.uid));
@@ -97,15 +115,7 @@ export default function PatientsIndexPage() {
           }, {})
         );
 
-        const withPhone = unique.filter(
-          (p) =>
-            (typeof p.phone === 'string' && p.phone.trim() !== '') ||
-            (typeof p.mobile === 'string' && p.mobile.trim() !== '')
-        );
-
-        withPhone.sort((a, b) =>
-          String(a?.name ?? '').localeCompare(String(b?.name ?? ''), undefined, { sensitivity: 'base' })
-        );
+        const withPhone = formatPatients(unique);
 
         setPatients(withPhone);
         setLoading(false);
@@ -114,6 +124,7 @@ export default function PatientsIndexPage() {
       } catch (err) {
         console.error('Error loading patients:', err);
         if (isMounted) {
+          if (err.code === 'permission-denied') setPatients([]);
           setError(isArabic ? 'حدث خطأ أثناء تحميل المرضى' : 'Error loading patients');
           setLoading(false);
         }
