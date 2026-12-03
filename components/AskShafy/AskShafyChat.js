@@ -27,6 +27,8 @@ import MedicalServicesRoundedIcon from '@mui/icons-material/MedicalServicesRound
 import ChatRoundedIcon from '@mui/icons-material/ChatRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
+import DescriptionRoundedIcon from '@mui/icons-material/DescriptionRounded';
+import LocalDocsPanel from '@/components/AskShafy/LocalDocsPanel';
 
 import { auth } from '@/lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -134,6 +136,18 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
   const audioRef = React.useRef(null);
   const askedInitial = React.useRef(false);
 
+  // Word files on this device (indexed locally, see LocalDocsPanel)
+  const localIndexRef = React.useRef(null);
+  const [localReady, setLocalReady] = React.useState(false);
+  const [localEnabled, setLocalEnabled] = React.useState(true);
+  React.useEffect(() => {
+    try { if (localStorage.getItem('shafy.localDocs.enabled') === '0') setLocalEnabled(false); } catch { /* optional */ }
+  }, []);
+  const changeLocalEnabled = (v) => {
+    setLocalEnabled(v);
+    try { localStorage.setItem('shafy.localDocs.enabled', v ? '1' : '0'); } catch { /* optional */ }
+  };
+
   const openSnack = (msg, severity = 'info') => setSnack({ open: true, msg, severity });
   const ocrBusy = attachments.some((a) => a.status === 'reading');
 
@@ -202,11 +216,25 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
     setFailed(null);
     setBusy(true);
     try {
+      // Search the doctor's Word files on this device; only the best passages go with the question.
+      let localSources = [];
+      if (localEnabled && localReady && localIndexRef.current && msg) {
+        try {
+          const hits = await localIndexRef.current.search(msg, 5);
+          localSources = hits.map((h, i) => ({ ref: `D${i + 1}`, file: h.path, text: h.text, score: h.score }));
+        } catch (e) {
+          console.warn('Local file search failed:', e);
+        }
+      }
+
       const token = await auth.currentUser.getIdToken();
       const r = await fetch('/api/ask-shafy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ message: shown, ocrTexts, lang: apiLang, history, enable_rag: useSources, enable_tts: voiceReplies }),
+        body: JSON.stringify({
+          message: shown, ocrTexts, lang: apiLang, history, enable_rag: useSources, enable_tts: voiceReplies,
+          localDocuments: localSources,
+        }),
       });
       const j = await r.json().catch(() => ({}));
       if (r.status === 401) throw new Error(t('Your session expired. Sign in again.', 'انتهت جلسة الدخول. سجّل الدخول مرة تانية.'));
@@ -216,6 +244,7 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
       setMessages((m) => [...m, {
         id, role: 'assistant', text: j.text, at: Date.now(),
         sources: Array.isArray(j.sources) ? j.sources : [],
+        localSources: localSources.filter((s) => j.text.includes(`[${s.ref}]`)),
         data: j.data || { unavailable: true },
         audio,
       }]);
@@ -226,7 +255,7 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
     } finally {
       setBusy(false);
     }
-  }, [messages, apiLang, useSources, voiceReplies, playAudio]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [messages, apiLang, useSources, voiceReplies, playAudio, localEnabled, localReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A question passed from another page (e.g. /ask-shafy?q=...).
   React.useEffect(() => {
@@ -368,6 +397,15 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
         </Stack>
       </Stack>
 
+      <LocalDocsPanel
+        uid={user?.uid}
+        isArabic={isArabic}
+        indexRef={localIndexRef}
+        enabled={localEnabled}
+        onEnabledChange={changeLocalEnabled}
+        onReadyChange={setLocalReady}
+      />
+
       {/* Conversation */}
       <Paper ref={scrollRef} elevation={0} sx={{
         flex: 1, overflowY: 'auto', p: { xs: 1.5, sm: 2.5 }, borderRadius: 4,
@@ -443,6 +481,24 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
                         ? <Typography dir={dirOf(m.text)} color="error.dark" sx={{ fontSize: '0.95rem' }}>{m.text}</Typography>
                         : <ChatMarkdown text={m.text} sources={m.sources} />}
                       {!m.error && m.sources?.length > 0 && <SourcesPanel sources={m.sources} t={t} />}
+                      {/* Passages from the doctor's own Word files that the answer cites */}
+                      {!m.error && m.localSources?.length > 0 && (
+                        <Stack spacing={0.75} sx={{ mt: 1.5, pt: 1, borderTop: (th) => `1px dashed ${alpha(th.palette.divider, 0.8)}` }}>
+                          <Typography variant="caption" fontWeight={800} color="text.secondary">
+                            {t('From your files on this device:', 'من ملفاتك على الجهاز:')}
+                          </Typography>
+                          {m.localSources.map((s) => (
+                            <Tooltip key={s.ref} title={<span style={{ whiteSpace: 'pre-wrap' }}>{s.text}</span>} placement="top">
+                              <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ cursor: 'help' }}>
+                                <DescriptionRoundedIcon sx={{ fontSize: 16, color: 'primary.main', mt: '2px' }} />
+                                <Typography variant="caption" sx={{ lineHeight: 1.5 }}>
+                                  <b>[{s.ref}] {s.file}</b> — {s.text.length > 140 ? `${s.text.slice(0, 140)}…` : s.text}
+                                </Typography>
+                              </Stack>
+                            </Tooltip>
+                          ))}
+                        </Stack>
+                      )}
                     </Box>
                     <Stack direction="row" alignItems="center" spacing={0.25} flexWrap="wrap" sx={{ mt: 0.5 }}>
                       {!m.error && (
