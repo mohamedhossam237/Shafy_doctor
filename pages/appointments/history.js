@@ -643,6 +643,8 @@ export default function AppointmentsHistoryPage() {
       const now = new Date();
       const buffer = 5 * 60 * 1000; // 5 minutes in milliseconds
       const toUpdate = withDates.filter((r) => {
+        // Visits tracked in the waiting room are closed by the doctor/assistant, not by the clock.
+        if (r?.queueStatus) return false;
         const status = String(r?.status || 'pending').toLowerCase();
         if (status !== 'confirmed') return false;
         const dt = r._dt;
@@ -709,6 +711,8 @@ export default function AppointmentsHistoryPage() {
       const buffer = 5 * 60 * 1000; // 5 minutes in milliseconds
 
       const toUpdate = currentRows.filter((r) => {
+        // Visits tracked in the waiting room are closed by the doctor/assistant, not by the clock.
+        if (r?.queueStatus) return false;
         const status = String(r?.status || 'pending').toLowerCase();
         if (status !== 'confirmed') return false;
         const dt = r._dt;

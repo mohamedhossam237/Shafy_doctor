@@ -49,6 +49,7 @@ import {
 } from 'firebase/firestore';
 import { updateDoc } from '@/lib/offlineFirestore';
 import { getAppointmentTypeInfo, getTodayEgyptDate } from '@/lib/appointmentUtils';
+import { subscribeDayAppointments, queueOf, QUEUE_INFO, isPaid, minutesSince, toYMD } from '@/lib/clinic/queue';
 import { toDayKey } from '@/lib/dates';
 import globalCache, { readSessionCache, writeSessionCache } from '@/lib/cache';
 import { readDesktopRecords } from '@/lib/desktopFirestoreBackup';
@@ -193,7 +194,7 @@ function AppointmentCard({ appt, isArabic, onConfirm, confirming, detailHref, cl
   const status = normStatus(appt?.status);
   const completed = status === 'completed';
   const confirmed = status === 'confirmed';
-  const cancelled = status === 'cancelled';
+  const cancelled = status === 'cancelled' || status === 'no_show';
   const statusColor = completed ? 'success' : confirmed ? 'info' : cancelled ? 'default' : 'warning';
 
   const handleCardClick = (e) => {
@@ -447,6 +448,19 @@ function AppointmentCard({ appt, isArabic, onConfirm, confirming, detailHref, cl
               );
             })()}
           </Box>
+          {/* Waiting-room status (live from the assistant app) */}
+          {status === 'no_show' ? (
+            <Chip size="small" label={isArabic ? 'ما جاش' : 'No-show'} sx={{ height: 28, fontWeight: 800, bgcolor: '#f5f5f4', color: '#78716c' }} />
+          ) : queueOf(appt) ? (
+            <Chip
+              size="small"
+              label={`${isArabic ? QUEUE_INFO[queueOf(appt)].ar : QUEUE_INFO[queueOf(appt)].en}${queueOf(appt) === 'waiting' && minutesSince(appt.arrivedAt) != null ? ` • ${minutesSince(appt.arrivedAt)} ${isArabic ? 'د' : 'min'}` : ''}`}
+              sx={{ height: 28, fontWeight: 800, bgcolor: QUEUE_INFO[queueOf(appt)].bg, color: QUEUE_INFO[queueOf(appt)].color }}
+            />
+          ) : null}
+          {isPaid(appt) ? (
+            <Chip size="small" label={isArabic ? 'مدفوع' : 'Paid'} sx={{ height: 28, fontWeight: 800, bgcolor: '#d1fae5', color: '#059669' }} />
+          ) : null}
           {/* Appointment Type Badge */}
           {(() => {
             const typeInfo = getAppointmentTypeInfo(appt, isArabic);
@@ -840,7 +854,10 @@ export default function AppointmentsPage() {
         // Optimistically mark passed confirmed appointments & persist in background (non-blocking!)
         const now = new Date();
         const buffer = 5 * 60 * 1000;
+        // Clinics using the waiting room (assistant app) close visits themselves.
+        const usesQueue = todayOnly.some((r) => r.queueStatus);
         const toUpdate = todayOnly.filter((r) => {
+          if (usesQueue || r.queueStatus) return false;
           if (normStatus(r?.status) !== 'confirmed') return false;
           const dt = r._dt;
           return dt instanceof Date && dt.getTime() + buffer < now.getTime();
@@ -880,6 +897,28 @@ export default function AppointmentsPage() {
     };
   }, [user?.uid]);
 
+  // Live waiting-room fields: the assistant moves patients through the queue in real time.
+  React.useEffect(() => {
+    if (!user?.uid) return undefined;
+    const LIVE = ['status', 'queueStatus', 'arrivedAt', 'enteredAt', 'finishedAt', 'paymentStatus', 'paidAmount'];
+    const same = (a, b) => a === b || (a?.isEqual && b ? a.isEqual(b) : false);
+    return subscribeDayAppointments({ doctorUid: user.uid, date: toYMD() }, (list) => {
+      const byId = new Map(list.map((a) => [a.id, a]));
+      setTodayRows((prev) => {
+        let changed = false;
+        const next = prev.map((r) => {
+          const live = byId.get(r.id);
+          if (!live || LIVE.every((k) => same(live[k] ?? null, r[k] ?? null))) return r;
+          changed = true;
+          const merged = { ...r };
+          LIVE.forEach((k) => { merged[k] = live[k] ?? null; });
+          return merged;
+        });
+        return changed ? next : prev;
+      });
+    });
+  }, [user?.uid]);
+
   // Keep ref in sync with state
   React.useEffect(() => {
     todayRowsRef.current = todayRows;
@@ -896,6 +935,8 @@ export default function AppointmentsPage() {
       const now = new Date();
       const buffer = 5 * 60 * 1000; // 5 minutes in milliseconds
 
+      // Clinics using the waiting room (assistant app) close visits themselves.
+      if (currentRows.some((r) => r.queueStatus)) return;
       const toUpdate = currentRows.filter((r) => {
         const status = normStatus(r?.status);
         if (status !== 'confirmed') return false;

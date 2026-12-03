@@ -30,6 +30,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   query,
   where,
   serverTimestamp,
@@ -37,6 +38,8 @@ import {
 } from 'firebase/firestore';
 import { updateDoc } from '@/lib/offlineFirestore';
 import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
+import AppointmentQueueCard from '@/components/clinic/AppointmentQueueCard';
+import AttachmentsGallery from '@/components/clinic/AttachmentsGallery';
 
 /* ---------- helpers ---------- */
 const toDate = (v) => (v?.toDate ? v.toDate() : new Date(v));
@@ -64,6 +67,7 @@ const translateStatus = (status, isAr) => {
     confirmed: isAr ? 'مؤكد' : 'Confirmed',
     completed: isAr ? 'مكتمل' : 'Completed',
     cancelled: isAr ? 'ملغي' : 'Cancelled',
+    no_show: isAr ? 'ما جاش' : 'No-show',
   };
   return map[status] || status;
 };
@@ -182,6 +186,20 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
       }
     })();
   }, [id, t]);
+
+  /* ---------- live waiting-room fields (the assistant app changes them) ---------- */
+  React.useEffect(() => {
+    if (!id) return undefined;
+    const LIVE = ['status', 'queueStatus', 'arrivedAt', 'enteredAt', 'finishedAt', 'noShowAt',
+      'paymentStatus', 'paidAmount', 'paidAt', 'reminderSentAt', 'reminderAuto', 'followUpStatus'];
+    return onSnapshot(doc(db, 'appointments', String(id)), (snap) => {
+      if (!snap.exists()) return;
+      const d = snap.data();
+      const live = Object.fromEntries(LIVE.map((k) => [k, d[k] ?? null]));
+      setAppt((p) => (p ? { ...p, ...live } : p));
+      if (d.status) setStatus(d.status);
+    }, () => {});
+  }, [id]);
 
   /* ---------- load clinics ---------- */
   React.useEffect(() => {
@@ -379,6 +397,8 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
             )}
           </Stack>
 
+          {appt ? <AppointmentQueueCard appointment={appt} isArabic={isAr} /> : null}
+
           {/* Main Card */}
           <Paper elevation={2} sx={{ p: 3, borderRadius: 3 }}>
             <Stack spacing={3}>
@@ -549,6 +569,13 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
               </Stack>
 
               <Divider />
+
+              {getPatientId(appt) ? (
+                <>
+                  <AttachmentsGallery patientId={getPatientId(appt)} appointmentId={appt.id} isArabic={isAr} sx={{ p: 0, border: 'none' }} />
+                  <Divider />
+                </>
+              ) : null}
 
               {/* Reports Section */}
               <Stack spacing={2}>

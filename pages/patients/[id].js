@@ -48,6 +48,8 @@ import { updateDoc } from '@/lib/offlineFirestore';
 import { useAuth } from '@/providers/AuthProvider';
 import AddLabReportDialog from '@/components/reports/AddLabReportDialog';
 import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
+import AttachmentsGallery from '@/components/clinic/AttachmentsGallery';
+import { followUpInfo } from '@/lib/clinic/followUps';
 
 /* ---------------- utils ---------------- */
 function toDate(val) {
@@ -999,6 +1001,18 @@ export default function PatientDetailsPage() {
             </div>
           ) : (
             <Stack spacing={3}>
+              {patient?.mergedInto ? (
+                <Alert
+                  severity="warning"
+                  sx={{ borderRadius: 3, cursor: 'pointer', fontWeight: 800 }}
+                  onClick={() => router.replace(`/patients/${patient.mergedInto}${isArabic ? '?lang=ar' : ''}`)}
+                >
+                  {label(
+                    'This file was merged into another one by the assistant. Click to open the main file.',
+                    'الملف ده اتدمج في ملف تاني. المساعد دمج الملف المكرر. دوس هنا عشان تفتح الملف الأساسي.'
+                  )}
+                </Alert>
+              ) : null}
               {/* Royal Sapphire Executive Patient Hero */}
               <div className="shafy-hero-shell" style={{ padding: '26px 28px' }}>
                 <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: '18px' }}>
@@ -1630,6 +1644,9 @@ export default function PatientDetailsPage() {
                         </div>
                       </Paper>
 
+                      {/* Labs / X-rays photographed by the assistant */}
+                      <AttachmentsGallery patientId={patient.id} isArabic={isArabic} />
+
                       {/* Dedicated Medical File Intake Card */}
                       <Paper
                         elevation={0}
@@ -1978,6 +1995,13 @@ export default function PatientDetailsPage() {
                                       size="small"
                                       sx={{ height: 20, fontSize: '0.67rem', fontWeight: 800 }}
                                     />
+                                    {followUpInfo(a?.followUpStatus) && a.followUpStatus !== 'pending' ? (
+                                      <Chip
+                                        size="small"
+                                        label={`${label('Follow-up', 'المتابعة')}: ${isArabic ? followUpInfo(a.followUpStatus).ar : followUpInfo(a.followUpStatus).en}`}
+                                        sx={{ height: 20, fontSize: '0.67rem', fontWeight: 800, bgcolor: followUpInfo(a.followUpStatus).bg, color: followUpInfo(a.followUpStatus).color }}
+                                      />
+                                    ) : null}
                                   </Stack>
                                 </Box>
                               </Stack>

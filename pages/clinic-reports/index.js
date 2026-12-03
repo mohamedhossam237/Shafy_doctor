@@ -26,6 +26,7 @@ import {
   alpha,
 } from '@mui/material';
 import { motion } from 'framer-motion';
+import NetAfterExpensesCard from '@/components/clinic/NetAfterExpensesCard';
 import AttachMoneyIcon from '@mui/icons-material/AttachMoney';
 import CalendarTodayIcon from '@mui/icons-material/CalendarToday';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -1263,6 +1264,15 @@ export default function ClinicReportsPage() {
                         {Math.round(apptRevenue).toLocaleString()} <Typography component="span" variant="h5" color="text.secondary">EGP</Typography>
                       </Typography>
                     </Paper>
+
+                    <NetAfterExpensesCard
+                      doctorUid={user?.uid}
+                      appointments={allAppts}
+                      start={getRangeBounds(finRange).start}
+                      end={getRangeBounds(finRange).end}
+                      expected={apptRevenue}
+                      isArabic={isArabic}
+                    />
 
                     <Box sx={{ width: '100%', height: 340 }}>
                       <ResponsiveContainer width="100%" height="100%">

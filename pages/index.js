@@ -52,6 +52,11 @@ import {
 import { getCountFromServer } from '@/lib/offlineFirestore';
 import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
 import globalCache, { readSessionCache, writeSessionCache } from '@/lib/cache';
+import QueueBoard from '@/components/clinic/QueueBoard';
+import FollowUpCard from '@/components/clinic/FollowUpCard';
+import { subscribeDayAppointments, collectedAmount, toYMD } from '@/lib/clinic/queue';
+import { subscribeUnseenByPatient } from '@/lib/clinic/attachments';
+import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
 
 const AddPatientDialog = dynamic(() => import('@/components/patients/AddPatientDialog'), {
   ssr: false,
@@ -388,6 +393,22 @@ export default function DashboardIndexPage() {
     () => globalCache.dashboard?.revenueDetails || { total: 0, checkup: 0, followup: 0, additional: 0 }
   );
   const [openAddPatient, setOpenAddPatient] = React.useState(false);
+
+  // Live waiting room: the assistant moves patients through the queue in real time.
+  const [liveToday, setLiveToday] = React.useState([]);
+  const [unseenByPatient, setUnseenByPatient] = React.useState({});
+  React.useEffect(() => {
+    if (!user?.uid) return undefined;
+    return subscribeDayAppointments({ doctorUid: user.uid, date: toYMD() }, setLiveToday);
+  }, [user?.uid]);
+  React.useEffect(() => {
+    if (!user?.uid) return undefined;
+    return subscribeUnseenByPatient(user.uid, setUnseenByPatient);
+  }, [user?.uid]);
+  const todayMoney = React.useMemo(() => ({
+    tracksPayment: liveToday.some((a) => a.paymentStatus),
+    collected: liveToday.reduce((sum, a) => sum + collectedAmount(a), 0),
+  }), [liveToday]);
 
   const withLang = React.useCallback(
     (path) => (isArabic ? `${path}${path.includes('?') ? '&' : '?'}lang=ar` : `${path}${path.includes('?') ? '&' : '?'}lang=en`),
@@ -1186,7 +1207,9 @@ export default function DashboardIndexPage() {
           <KpiCard
             title={isArabic ? 'إيرادات اليوم' : "Today's Revenue"}
             value={loading ? '—' : `${formatAmount(revenueDetails.total)}`}
-            subtext={isArabic ? `إجمالي الدخل اليومي (${currencyLabel})` : `Daily clinic income (${currencyLabel})`}
+            subtext={todayMoney.tracksPayment
+              ? (isArabic ? `المحصّل فعلاً: ${formatAmount(todayMoney.collected)} ${currencyLabel}` : `Collected: ${formatAmount(todayMoney.collected)} ${currencyLabel}`)
+              : (isArabic ? `إجمالي الدخل اليومي (${currencyLabel})` : `Daily clinic income (${currencyLabel})`)}
             icon={<AttachMoneyRoundedIcon sx={{ fontSize: 22 }} />}
             accent="#d97706"
             softBg="#fef3c7"
@@ -1194,6 +1217,40 @@ export default function DashboardIndexPage() {
             withLang={withLang}
             delay={0.2}
           />
+        </div>
+
+        {/* ============================================================
+            2b. LIVE CLINIC: WAITING ROOM + FOLLOW-UP RESULTS
+           ============================================================ */}
+        <div className="shafy-workspace-grid">
+          <QueueBoard
+            appointments={liveToday}
+            doctorUid={user?.uid}
+            currentUid={user?.uid}
+            isArabic={isArabic}
+            unseenByPatient={unseenByPatient}
+          />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+            <FollowUpCard doctorUid={user?.uid} isArabic={isArabic} />
+            <Link
+              href={withLang('/clinic-stats')}
+              className="glass-panel"
+              style={{ display: 'flex', alignItems: 'center', gap: '14px', padding: '18px', textDecoration: 'none', color: 'inherit' }}
+            >
+              <span style={{ width: 44, height: 44, borderRadius: 12, background: '#eef2ff', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                <InsightsRoundedIcon sx={{ color: '#4f46e5' }} />
+              </span>
+              <span style={{ flex: 1 }}>
+                <Typography component="span" sx={{ display: 'block', fontWeight: 900, fontSize: 15 }}>
+                  {isArabic ? 'تحليل أوقات العيادة' : 'Clinic timing analysis'}
+                </Typography>
+                <Typography component="span" variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>
+                  {isArabic ? 'الانتظار، مدة الكشف، اللي ماجوش، أزحم الساعات' : 'Waiting, visit length, no-shows, busiest hours'}
+                </Typography>
+              </span>
+              <ChevronRightRoundedIcon sx={{ color: '#94a3b8', transform: isArabic ? 'scaleX(-1)' : 'none' }} />
+            </Link>
+          </div>
         </div>
 
         {/* ============================================================

@@ -26,7 +26,7 @@ import { db } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
 import UpdatePatientDialog from './UpdatePatientDialog';
 
-export default function PatientCard({ patient, isArabic, onDeleted, onUpdated }) {
+export default function PatientCard({ patient, isArabic, onDeleted, onUpdated, unseen = 0 }) {
   const [anchorEl, setAnchorEl] = React.useState(null);
   const [openEdit, setOpenEdit] = React.useState(false);
   const menuOpen = Boolean(anchorEl);
@@ -158,9 +158,19 @@ export default function PatientCard({ patient, isArabic, onDeleted, onUpdated })
             </Box>
 
             <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography variant="subtitle1" fontWeight={900} noWrap sx={{ color: '#0f172a', lineHeight: 1.25 }}>
-                {patient.name || (isArabic ? 'بدون اسم' : 'Unnamed')}
-              </Typography>
+              <Stack direction="row" alignItems="center" spacing={0.8} sx={{ minWidth: 0 }}>
+                <Typography variant="subtitle1" fontWeight={900} noWrap sx={{ color: '#0f172a', lineHeight: 1.25 }}>
+                  {patient.name || (isArabic ? 'بدون اسم' : 'Unnamed')}
+                </Typography>
+                {unseen > 0 && (
+                  <Box
+                    title={isArabic ? 'تحاليل/أشعة جديدة من المساعد' : 'New labs/X-rays from the assistant'}
+                    sx={{ flexShrink: 0, bgcolor: '#0891b2', color: '#fff', borderRadius: 1.5, px: 0.8, fontSize: 11, fontWeight: 900, lineHeight: 1.7 }}
+                  >
+                    📎 {isArabic ? `${unseen} جديد` : `${unseen} new`}
+                  </Box>
+                )}
+              </Stack>
               {patient.phone && (
                 <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mt: 0.3 }}>
                   <PhoneIcon sx={{ fontSize: 13, color: '#64748b', flexShrink: 0 }} />

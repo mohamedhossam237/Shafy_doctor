@@ -43,6 +43,8 @@ import PatientCard from '@/components/patients/PatientCard';
 import PatientListEmpty from '@/components/patients/PatientListEmpty';
 import globalCache, { readSessionCache, writeSessionCache } from '@/lib/cache';
 import { readDesktopRecords } from '@/lib/desktopFirestoreBackup';
+import { matchesPerson } from '@/lib/clinic/search';
+import { subscribeUnseenByPatient } from '@/lib/clinic/attachments';
 
 const AddPatientDialog = dynamic(() => import('@/components/patients/AddPatientDialog'), {
   ssr: false,
@@ -164,11 +166,19 @@ export default function PatientsIndexPage() {
     return { total, addedLast24Hours, addedThisWeek };
   }, [patients]);
 
+  const [unseenByPatient, setUnseenByPatient] = React.useState({});
+  React.useEffect(() => {
+    if (!user?.uid) return undefined;
+    return subscribeUnseenByPatient(user.uid, setUnseenByPatient);
+  }, [user?.uid]);
+
   const filtered = React.useMemo(() => {
     const q = queryText.trim().toLowerCase();
     const last7Days = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
     return patients.filter((p) => {
+      // Duplicates merged by the assistant keep `mergedInto` and must never show.
+      if (p.mergedInto) return false;
       if (quickFilter === 'week') {
         if (!p.createdAt) return false;
         const createdAt = p.createdAt?.toDate ? p.createdAt.toDate() : new Date(p.createdAt);
@@ -183,11 +193,11 @@ export default function PatientsIndexPage() {
       }
 
       if (!q) return true;
-      const name = String(p?.name ?? '').toLowerCase();
-      const phone = String(p?.phone ?? '').toLowerCase();
-      return name.includes(q) || phone.includes(q);
-    });
-  }, [patients, queryText, quickFilter]);
+      return matchesPerson(q, p?.name, p?.phone || p?.mobile);
+    })
+      // Patients with new lab / X-ray photos first.
+      .sort((a, b) => (unseenByPatient[b.id] ? 1 : 0) - (unseenByPatient[a.id] ? 1 : 0));
+  }, [patients, queryText, quickFilter, unseenByPatient]);
 
   const sendMessage = async () => {
     if (!user?.uid || !msgPatient?.id || !msgBody.trim()) {
@@ -486,6 +496,7 @@ export default function PatientsIndexPage() {
                       key={p.id}
                       patient={p}
                       isArabic={isArabic}
+                      unseen={unseenByPatient[p.id] || 0}
                       onDeleted={handleDeleted}
                       onUpdated={handleUpdated}
                     />
