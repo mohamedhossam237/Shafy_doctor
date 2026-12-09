@@ -23,6 +23,10 @@ import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CloseIcon from '@mui/icons-material/Close';
+import CalculateRoundedIcon from '@mui/icons-material/CalculateRounded';
+import SecurityRoundedIcon from '@mui/icons-material/SecurityRounded';
+import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
+import ScienceRoundedIcon from '@mui/icons-material/ScienceRounded';
 import {
   doc, onSnapshot, getDoc, getDocs, collection, query, where, limit, serverTimestamp,
 } from 'firebase/firestore';
@@ -40,6 +44,11 @@ import { structureDictation, summarizePatient } from '@/lib/clinic/server';
 import AttachmentsGallery from '@/components/clinic/AttachmentsGallery';
 import DictationButton from '@/components/clinic/DictationButton';
 import QuickRequests from '@/components/clinic/QuickRequests';
+import { EgyptianDrugHelperStrip, EgyptianDrugAlternativesDialog } from '@/components/ai/EgyptianDrugHelper';
+import LabTrendAnalyzer from '@/components/ai/LabTrendAnalyzer';
+import ClinicalCalculatorsDialog from '@/components/ai/ClinicalCalculatorsDialog';
+import { checkMedicationSafetyWeb } from '@/lib/proactiveAI';
+import { fetchPatientLabHistory, findLatestCreatinine } from '@/lib/labTrends';
 
 const listText = (v) => (Array.isArray(v) ? v.filter(Boolean).join('، ') : String(v || '').trim());
 const EMPTY_MED = { name: '', dose: '', frequency: '', duration: '', notes: '' };
@@ -133,6 +142,15 @@ export default function VisitPage() {
   const [summary, setSummary] = React.useState({ loading: false, text: '', error: '' });
   const [toast, setToast] = React.useState(null);
 
+  // Proactive AI: Calculators, Egyptian Drug Alternatives, Safety Check, Lab Trend
+  const [calcOpen, setCalcOpen] = React.useState(false);
+  const [clinicalScores, setClinicalScores] = React.useState([]);
+  const [latestCreatinine, setLatestCreatinine] = React.useState(null);
+  const [altDialog, setAltDialog] = React.useState({ open: false, index: -1, drugName: '', matched: null });
+  const [checkingSafety, setCheckingSafety] = React.useState(false);
+  const [safetyReport, setSafetyReport] = React.useState(null);
+  const [showLabTrend, setShowLabTrend] = React.useState(false);
+
   const notify = (text, severity = 'error') => setToast({ text, severity });
 
   // ── Load ──────────────────────────────────────────────
@@ -145,6 +163,7 @@ export default function VisitPage() {
     setTests(''); setTranscript(''); setSavedReportId(null); setDirty(false); setRxUrl(null);
     setRebookDays(null); setSlots(null); setBooked(null); setWaitingNext(false);
     setSummary({ loading: false, text: '', error: '' });
+    setClinicalScores([]); setSafetyReport(null); setShowLabTrend(false);
     return onSnapshot(doc(db, 'appointments', String(appointmentId)), (snap) => {
       if (snap.exists()) setAppt({ id: snap.id, ...snap.data() });
       else setNotFound(true);
@@ -157,6 +176,67 @@ export default function VisitPage() {
   }, [uid]);
 
   const patientId = appt?.patientId || appt?.patientUid || appt?.patientID || null;
+
+  React.useEffect(() => {
+    if (!patientId || !uid) { setLatestCreatinine(null); return; }
+    fetchPatientLabHistory({ patientId, doctorUid: uid })
+      .then((hist) => setLatestCreatinine(findLatestCreatinine(hist)))
+      .catch(() => {});
+  }, [patientId, uid]);
+
+  const applyEgyptianDrug = (index, drug) => {
+    setMeds((arr) =>
+      arr.map((x, j) =>
+        j === index
+          ? {
+              ...x,
+              name: drug.brand,
+              dose: x.dose || drug.defaultDose || '',
+              frequency: x.frequency || drug.defaultFrequency || '',
+              duration: x.duration || drug.defaultDuration || '',
+            }
+          : x
+      )
+    );
+    setDirty(true);
+  };
+
+  const handleInsertCalcScore = (score) => {
+    if (!score?.reportLine) return;
+    setClinicalScores((prev) => [
+      ...prev.filter((s) => s.id !== score.id),
+      { id: score.id, name: score.name, scoreText: score.scoreText, levelAr: score.levelAr, reportLine: score.reportLine },
+    ]);
+    setForm((f) => ({
+      ...f,
+      findings: f.findings ? `${f.findings}\n${score.reportLine}` : score.reportLine,
+    }));
+    setDirty(true);
+    notify(t(`تم إدراج ${score.name} في التقرير`, `${score.name} inserted into report`), 'success');
+  };
+
+  const handleCheckSafety = async () => {
+    const activeMeds = meds.filter((m) => m.name.trim());
+    if (!activeMeds.length) {
+      notify(t('اكتب اسم دواء واحد على الأقل للفحص', 'Add at least one medication to check'), 'warning');
+      return;
+    }
+    setCheckingSafety(true);
+    setSafetyReport(null);
+    const res = await checkMedicationSafetyWeb({
+      drugName: activeMeds.map((m) => [m.name, m.dose, m.frequency].filter(Boolean).join(' ')).join(', '),
+      patientAge: patient?.age ? String(patient.age) : '',
+      gender: patient?.gender || '',
+      pregnant: Boolean(patient?.isPregnant),
+      conditions: [listText(patient?.conditions), listText(patient?.chronicDiseases), form.diagnosis].filter(Boolean).join(', '),
+      allergies: listText(patient?.allergies),
+      currentMeds: listText(patient?.medications) || listText(patient?.currentMedications),
+      language: isArabic ? 'ar' : 'en',
+    });
+    setCheckingSafety(false);
+    if (res.success && res.data) setSafetyReport(res.data);
+    else notify(res.error || t('تعذر فحص الأمان', 'Safety check failed'));
+  };
 
   React.useEffect(() => {
     if (!patientId) return undefined;
@@ -317,6 +397,7 @@ export default function VisitPage() {
           doctorUID: uid, doctorName: doctor?.name_ar || doctor?.name_en || 'Doctor',
           medicationsList: meds.filter((m) => m.name.trim()),
           testsList: tests.split(/[،,\n]/).map((x) => x.trim()).filter(Boolean).map((name) => ({ name, notes: '' })),
+          clinicalScores: clinicalScores.length ? clinicalScores : null,
           dictation: transcript || null,
           createdAt: serverTimestamp(),
           date: now.toISOString(),
@@ -547,6 +628,39 @@ export default function VisitPage() {
 
             {patientId ? <AttachmentsGallery patientId={patientId} appointmentId={appt.id} isArabic={isArabic} /> : null}
 
+            {patientId ? (
+              showLabTrend ? (
+                <LabTrendAnalyzer
+                  patientId={patientId}
+                  doctorUid={uid}
+                  isArabic={isArabic}
+                  patientContext={patientContext()}
+                  onInsertSummary={(line) => {
+                    setForm((f) => ({ ...f, findings: f.findings ? `${f.findings}\n${line}` : line }));
+                    setDirty(true);
+                    notify(t('تمت إضافة ملخص التحليل للتقرير', 'Lab trend summary added to report'), 'success');
+                  }}
+                />
+              ) : (
+                <Button
+                  variant="outlined"
+                  startIcon={<ScienceRoundedIcon />}
+                  onClick={() => setShowLabTrend(true)}
+                  sx={{
+                    borderRadius: 3.5,
+                    py: 1.25,
+                    fontWeight: 900,
+                    textTransform: 'none',
+                    bgcolor: '#f0f9ff',
+                    borderColor: '#7dd3fc',
+                    color: '#0369a1',
+                  }}
+                >
+                  {t('تصوير ومقارنة تحليل بالقديم (AI Lab Trend)', 'Scan & Compare Lab Trend (AI)')}
+                </Button>
+              )
+            ) : null}
+
             <Card title={t('اطلب من المساعد', 'Ask the assistant')}>
               <QuickRequests doctorUid={uid} currentUid={uid} patient={appt} isArabic={isArabic} />
             </Card>
@@ -555,6 +669,24 @@ export default function VisitPage() {
           {/* Right: what the doctor writes */}
           <Stack spacing={2.5}>
             <Card icon={<MonitorHeartIcon sx={{ color: '#10b981' }} />} title={t('العلامات الحيوية', 'Vitals')}>
+              <Stack direction="row" justifyContent="flex-end" sx={{ mb: 1.5, mt: -0.5 }}>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<CalculateRoundedIcon fontSize="small" />}
+                  onClick={() => setCalcOpen(true)}
+                  sx={{
+                    borderRadius: 2.5,
+                    fontWeight: 800,
+                    textTransform: 'none',
+                    bgcolor: '#eff6ff',
+                    borderColor: '#bfdbfe',
+                    color: '#1d4ed8',
+                  }}
+                >
+                  {t('حاسبات طبية (CHA₂DS₂ / eGFR / BMI)', 'Clinical Calculators')}
+                </Button>
+              </Stack>
               <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 1.2 }}>
                 {[
                   ['bp', t('الضغط', 'BP'), '120/80'], ['hr', t('النبض', 'Pulse'), '80'], ['temp', t('الحرارة', 'Temp'), '37'],
@@ -567,6 +699,18 @@ export default function VisitPage() {
                   />
                 ))}
               </Box>
+              {clinicalScores.length > 0 && (
+                <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1.5 }}>
+                  {clinicalScores.map((s) => (
+                    <Chip
+                      key={s.id}
+                      size="small"
+                      label={`${s.name}: ${s.scoreText}`}
+                      sx={{ fontWeight: 800, bgcolor: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' }}
+                    />
+                  ))}
+                </Stack>
+              )}
             </Card>
 
             <Card icon={<DescriptionIcon sx={{ color: '#7c3aed' }} />} title={t('التقرير والروشتة', 'Report & prescription')}>
@@ -600,11 +744,23 @@ export default function VisitPage() {
                 {meds.map((m, i) => (
                   <Box key={i} sx={{ bgcolor: '#f8fafc', borderRadius: 3, p: 1.2 }}>
                     <Stack direction="row" spacing={1} alignItems="center">
-                      <TextField size="small" fullWidth placeholder={t('اسم الدواء', 'Drug name')} value={m.name} onChange={(e) => setMed(i, 'name', e.target.value)} sx={{ bgcolor: '#fff' }} />
+                      <TextField size="small" fullWidth placeholder={t('اسم الدواء (عربي أو إنجليزي)', 'Drug name')} value={m.name} onChange={(e) => setMed(i, 'name', e.target.value)} sx={{ bgcolor: '#fff' }} />
                       <IconButton size="small" color="error" onClick={() => { setMeds((x) => (x.length > 1 ? x.filter((_, j) => j !== i) : [{ ...EMPTY_MED }])); setDirty(true); }}>
                         <DeleteOutlineIcon fontSize="small" />
                       </IconButton>
                     </Stack>
+                    <EgyptianDrugHelperStrip
+                      med={m}
+                      isArabic={isArabic}
+                      onSelectDrug={(drug) => applyEgyptianDrug(i, drug)}
+                      onPickDose={(dose, drug) => {
+                        setMeds((arr) =>
+                          arr.map((x, j) => (j === i ? { ...x, dose, frequency: x.frequency || drug.defaultFrequency || '' } : x))
+                        );
+                        setDirty(true);
+                      }}
+                      onOpenAlternatives={(drugName, matched) => setAltDialog({ open: true, index: i, drugName, matched })}
+                    />
                     <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1, mt: 1 }}>
                       <TextField size="small" placeholder={t('الجرعة', 'Dose')} value={m.dose} onChange={(e) => setMed(i, 'dose', e.target.value)} sx={{ bgcolor: '#fff' }} />
                       <TextField size="small" placeholder={t('كام مرة', 'How often')} value={m.frequency} onChange={(e) => setMed(i, 'frequency', e.target.value)} sx={{ bgcolor: '#fff' }} />
@@ -614,9 +770,48 @@ export default function VisitPage() {
                   </Box>
                 ))}
               </Stack>
-              <Button startIcon={<AddIcon />} sx={{ mt: 1, fontWeight: 800 }} onClick={() => setMeds((x) => [...x, { ...EMPTY_MED }])}>
-                {t('دواء تاني', 'Add medication')}
-              </Button>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1} sx={{ mt: 1 }}>
+                <Button startIcon={<AddIcon />} sx={{ fontWeight: 800 }} onClick={() => setMeds((x) => [...x, { ...EMPTY_MED }])}>
+                  {t('دواء تاني', 'Add medication')}
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="warning"
+                  onClick={handleCheckSafety}
+                  disabled={checkingSafety}
+                  startIcon={checkingSafety ? <CircularProgress size={14} color="inherit" /> : <SecurityRoundedIcon fontSize="small" />}
+                  sx={{ borderRadius: 2.5, fontWeight: 800, textTransform: 'none' }}
+                >
+                  {t('فحص التعارضات (AI)', 'AI Safety Check')}
+                </Button>
+              </Stack>
+
+              {safetyReport && (
+                <Alert
+                  severity={safetyReport.is_safe === false ? 'error' : 'success'}
+                  icon={safetyReport.is_safe === false ? <SecurityRoundedIcon /> : <CheckCircleOutlineRoundedIcon />}
+                  sx={{ mt: 1.5, borderRadius: 2.5 }}
+                >
+                  <Typography variant="subtitle2" fontWeight={900}>
+                    {safetyReport.is_safe === false ? t('تحذير تعارضات دوائية', 'Drug Safety Warning') : t('الروشتة آمنة', 'Prescription Safe')}
+                  </Typography>
+                  {safetyReport.summary && <Typography variant="body2" fontWeight={700} sx={{ mt: 0.5 }}>{safetyReport.summary}</Typography>}
+                  {Array.isArray(safetyReport.warnings) && safetyReport.warnings.map((w, idx) => (
+                    <Typography key={idx} variant="body2" sx={{ mt: 0.25 }}>• {w}</Typography>
+                  ))}
+                  {Array.isArray(safetyReport.alternatives) && safetyReport.alternatives.length > 0 && (
+                    <Box sx={{ mt: 0.75 }}>
+                      <Typography variant="caption" fontWeight={900} sx={{ display: 'block' }}>
+                        {t('بدائل مصرية آمنة:', 'Safer Egyptian Alternatives:')}
+                      </Typography>
+                      {safetyReport.alternatives.map((alt, idx) => (
+                        <Typography key={idx} variant="caption" sx={{ display: 'block', fontWeight: 700 }}>✓ {alt}</Typography>
+                      ))}
+                    </Box>
+                  )}
+                </Alert>
+              )}
 
               <TextField
                 label={t('تحاليل / أشعة مطلوبة', 'Requested labs / imaging')} placeholder={t('CBC، صورة دم…', 'CBC, X-ray…')}
@@ -734,6 +929,41 @@ export default function VisitPage() {
           <Button variant="contained" onClick={() => finish(confirmFinish?.callNext)}>{t('أيوه خلص', 'Yes, finish')}</Button>
         </DialogActions>
       </Dialog>
+
+      <ClinicalCalculatorsDialog
+        open={calcOpen}
+        onClose={() => setCalcOpen(false)}
+        patient={patient || {}}
+        vitals={vitals}
+        specialty={doctor?.specialty_ar || doctor?.specialty_en || ''}
+        latestCreatinine={latestCreatinine}
+        isArabic={isArabic}
+        onInsertToReport={handleInsertCalcScore}
+      />
+
+      <EgyptianDrugAlternativesDialog
+        open={altDialog.open}
+        onClose={() => setAltDialog({ open: false, index: -1, drugName: '', matched: null })}
+        drugName={altDialog.drugName}
+        matchedDrug={altDialog.matched}
+        isArabic={isArabic}
+        patientContext={patientContext()}
+        currentMeds={[
+          listText(patient?.medications),
+          ...meds.filter((_, idx) => idx !== altDialog.index).map((m) => m.name).filter(Boolean),
+        ].filter(Boolean).join(', ')}
+        onReplace={({ name, dose, frequency }) => {
+          if (altDialog.index < 0) return;
+          setMeds((arr) =>
+            arr.map((x, j) =>
+              j === altDialog.index
+                ? { ...x, name, dose: dose || x.dose, frequency: frequency || x.frequency }
+                : x
+            )
+          );
+          setDirty(true);
+        }}
+      />
 
       <Snackbar open={!!toast} autoHideDuration={4500} onClose={() => setToast(null)} anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
         {toast ? <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)}>{toast.text}</Alert> : undefined}

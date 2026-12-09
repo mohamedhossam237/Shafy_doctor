@@ -45,6 +45,9 @@ import EventIcon from '@mui/icons-material/Event';
 import HealingIcon from '@mui/icons-material/Healing';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
+import CalculateRoundedIcon from '@mui/icons-material/CalculateRounded';
+import SecurityRoundedIcon from '@mui/icons-material/SecurityRounded';
+import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
 import { alpha } from '@mui/material/styles';
 import { uploadImageToImgbb } from '@/components/reports/utils/imgbb';
 import { db } from '@/lib/firebase';
@@ -62,6 +65,10 @@ import { addDoc, updateDoc } from '@/lib/offlineFirestore';
 import AppLayout from '@/components/AppLayout';
 import Protected from '@/components/Protected';
 import { useAuth } from '@/providers/AuthProvider';
+import { EgyptianDrugHelperStrip, EgyptianDrugAlternativesDialog } from '@/components/ai/EgyptianDrugHelper';
+import ClinicalCalculatorsDialog from '@/components/ai/ClinicalCalculatorsDialog';
+import { checkMedicationSafetyWeb } from '@/lib/proactiveAI';
+import { fetchPatientLabHistory, findLatestCreatinine } from '@/lib/labTrends';
 
 export default function NewPrescriptionPage() {
   const router = useRouter();
@@ -145,6 +152,92 @@ export default function NewPrescriptionPage() {
   
   // Doctor specialty
   const [doctorSpecialty, setDoctorSpecialty] = React.useState({ key: '', ar: '', en: '' });
+
+  // Proactive AI: Calculators, Egyptian Drug Alternatives, Safety Check
+  const [calcOpen, setCalcOpen] = React.useState(false);
+  const [clinicalScores, setClinicalScores] = React.useState([]);
+  const [latestCreatinine, setLatestCreatinine] = React.useState(null);
+  const [altDialog, setAltDialog] = React.useState({ open: false, index: -1, drugName: '', matched: null });
+  const [checkingSafety, setCheckingSafety] = React.useState(false);
+  const [safetyReport, setSafetyReport] = React.useState(null);
+
+  React.useEffect(() => {
+    if (!selectedPatient?.id || !user?.uid) {
+      setLatestCreatinine(null);
+      return;
+    }
+    fetchPatientLabHistory({ patientId: selectedPatient.id, doctorUid: user.uid })
+      .then((hist) => setLatestCreatinine(findLatestCreatinine(hist)))
+      .catch(() => setLatestCreatinine(null));
+  }, [selectedPatient?.id, user?.uid]);
+
+  const handleApplyEgyptianDrug = React.useCallback((index, drug) => {
+    setMedicationsList((prev) =>
+      prev.map((m, idx) =>
+        idx === index
+          ? {
+              ...m,
+              name: drug.brand,
+              dose: m.dose || drug.defaultDose || '',
+              frequency: m.frequency || drug.defaultFrequency || '',
+              duration: m.duration || drug.defaultDuration || '',
+            }
+          : m
+      )
+    );
+  }, []);
+
+  const handleInsertCalcScore = React.useCallback((score) => {
+    if (!score?.reportLine) return;
+    setClinicalScores((prev) => [
+      ...prev.filter((s) => s.id !== score.id),
+      { id: score.id, name: score.name, scoreText: score.scoreText, levelAr: score.levelAr, reportLine: score.reportLine },
+    ]);
+    setForm((prev) => ({
+      ...prev,
+      findings: prev.findings ? `${prev.findings}\n${score.reportLine}` : score.reportLine,
+    }));
+    setSnack({
+      open: true,
+      severity: 'success',
+      msg: isArabic ? `تم إدراج ${score.name} في نتائج الفحص` : `${score.name} inserted into findings`,
+    });
+  }, [isArabic]);
+
+  const handleCheckDrugSafety = React.useCallback(async () => {
+    const activeMeds = medicationsList.filter((m) => m.name?.trim());
+    if (!activeMeds.length) {
+      setSnack({
+        open: true,
+        severity: 'warning',
+        msg: isArabic ? 'أضف اسم دواء واحد على الأقل للفحص.' : 'Add at least one medication to check.',
+      });
+      return;
+    }
+    setCheckingSafety(true);
+    setSafetyReport(null);
+    const listStr = (v) => (Array.isArray(v) ? v.filter(Boolean).join(', ') : String(v || '').trim());
+    const res = await checkMedicationSafetyWeb({
+      drugName: activeMeds.map((m) => [m.name, m.dose, m.frequency].filter(Boolean).join(' ')).join(', '),
+      patientAge: patientInfo?.age || selectedPatient?.age || '',
+      gender: patientInfo?.sex || selectedPatient?.gender || '',
+      pregnant: Boolean(patientInfo?.isPregnant || selectedPatient?.isPregnant),
+      conditions: [listStr(patientInfo?.conditions), listStr(selectedPatient?.conditions), form.diagnosis].filter(Boolean).join(', '),
+      allergies: listStr(patientInfo?.allergies || selectedPatient?.allergies),
+      currentMeds: listStr(selectedPatient?.medications || selectedPatient?.currentMedications),
+      language: isArabic ? 'ar' : 'en',
+    });
+    setCheckingSafety(false);
+    if (res.success && res.data) {
+      setSafetyReport(res.data);
+    } else {
+      setSnack({
+        open: true,
+        severity: 'error',
+        msg: res.error || (isArabic ? 'تعذر إجراء فحص الأمان.' : 'Safety check failed.'),
+      });
+    }
+  }, [medicationsList, patientInfo, selectedPatient, form.diagnosis, isArabic]);
 
   // Load doctor specialty
   React.useEffect(() => {
@@ -1384,6 +1477,7 @@ export default function NewPrescriptionPage() {
         ...form,
         medicationsList: validMedications,
         testsList: validTests,
+        clinicalScores: clinicalScores.length ? clinicalScores : null,
         imgbbURL,
         extraVitalsFields: extraVitalsFields.map((f) => ({
           key: f.key,
@@ -1446,6 +1540,8 @@ export default function NewPrescriptionPage() {
       setExtraVitalsFields([]);
       setMedicationsList([{ name: '', dose: '', frequency: '', duration: '', notes: '' }]);
       setTestsList([{ name: '', notes: '' }]);
+      setClinicalScores([]);
+      setSafetyReport(null);
       setTitleAutoGenerated({ ar: false, en: false });
       setTitleGenerating(false);
 
@@ -2247,23 +2343,55 @@ export default function NewPrescriptionPage() {
                   </Box>
                 </Stack>
 
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={applyNormalVitals}
-                  startIcon={<AutoAwesomeIcon sx={{ fontSize: 16 }} />}
-                  sx={{
-                    borderRadius: '11px',
-                    borderColor: '#fecaca',
-                    bgcolor: '#fef2f2',
-                    color: '#b91c1c',
-                    fontWeight: 800,
-                    '&:hover': { bgcolor: '#fee2e2', borderColor: '#ef4444' },
-                  }}
-                >
-                  {t('Normal Vitals (120/80 • 75 • 37°C • 98%)', 'قيم طبيعية سريعة (120/80 • 75 • 37°)')}
-                </Button>
+                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => setCalcOpen(true)}
+                    startIcon={<CalculateRoundedIcon sx={{ fontSize: 16 }} />}
+                    sx={{
+                      borderRadius: '11px',
+                      borderColor: '#bfdbfe',
+                      bgcolor: '#eff6ff',
+                      color: '#1d4ed8',
+                      fontWeight: 800,
+                      textTransform: 'none',
+                      '&:hover': { bgcolor: '#dbeafe', borderColor: '#2563eb' },
+                    }}
+                  >
+                    {t('Clinical Calculators (CHA₂DS₂ / eGFR / BMI)', 'حاسبات طبية (CHA₂DS₂ / eGFR / BMI)')}
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={applyNormalVitals}
+                    startIcon={<AutoAwesomeIcon sx={{ fontSize: 16 }} />}
+                    sx={{
+                      borderRadius: '11px',
+                      borderColor: '#fecaca',
+                      bgcolor: '#fef2f2',
+                      color: '#b91c1c',
+                      fontWeight: 800,
+                      '&:hover': { bgcolor: '#fee2e2', borderColor: '#ef4444' },
+                    }}
+                  >
+                    {t('Normal Vitals (120/80 • 75 • 37°C • 98%)', 'قيم طبيعية سريعة (120/80 • 75 • 37°)')}
+                  </Button>
+                </Stack>
               </Stack>
+              {clinicalScores.length > 0 && (
+                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
+                  {clinicalScores.map((s) => (
+                    <Chip
+                      key={s.id}
+                      size="small"
+                      icon={<CalculateRoundedIcon sx={{ fontSize: 15 }} />}
+                      label={`${s.name}: ${s.scoreText} (${s.levelAr})`}
+                      sx={{ fontWeight: 800, bgcolor: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' }}
+                    />
+                  ))}
+                </Stack>
+              )}
               <Grid container spacing={2}>
                 <Grid item xs={12} sm={6} md={3}>
                   <Autocomplete
@@ -2662,6 +2790,23 @@ export default function NewPrescriptionPage() {
                             )}
                             sx={{ width: '100%', minWidth: 0 }}
                           />
+                          <EgyptianDrugHelperStrip
+                            med={m}
+                            isArabic={isArabic}
+                            onSelectDrug={(drug) => handleApplyEgyptianDrug(idx, drug)}
+                            onPickDose={(dose, drug) => {
+                              setMedicationsList((prev) =>
+                                prev.map((item, j) =>
+                                  j === idx
+                                    ? { ...item, dose, frequency: item.frequency || drug.defaultFrequency || '' }
+                                    : item
+                                )
+                              );
+                            }}
+                            onOpenAlternatives={(drugName, matched) =>
+                              setAltDialog({ open: true, index: idx, drugName, matched })
+                            }
+                          />
                         </Box>
                       </Grid>
                       <Grid item xs={6} md={2}>
@@ -2757,6 +2902,57 @@ export default function NewPrescriptionPage() {
                     </Grid>
                   </Paper>
                 ))}
+
+                {/* Proactive AI Drug Safety Check */}
+                <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}>
+                  <Button
+                    variant="outlined"
+                    color="warning"
+                    onClick={handleCheckDrugSafety}
+                    disabled={checkingSafety}
+                    startIcon={checkingSafety ? <CircularProgress size={16} color="inherit" /> : <SecurityRoundedIcon />}
+                    sx={{ borderRadius: '11px', fontWeight: 800, textTransform: 'none' }}
+                  >
+                    {checkingSafety
+                      ? t('Checking interactions & allergies...', 'جارٍ فحص التداخلات والأمان...')
+                      : t('AI Drug Safety & Interaction Check', 'فحص أمان الأدوية والتعارضات (AI Safety Check)')}
+                  </Button>
+                </Stack>
+
+                {safetyReport && (
+                  <Alert
+                    severity={safetyReport.is_safe === false ? 'error' : 'success'}
+                    icon={safetyReport.is_safe === false ? <SecurityRoundedIcon /> : <CheckCircleOutlineRoundedIcon />}
+                    sx={{ borderRadius: 2.5 }}
+                  >
+                    <Typography variant="subtitle2" fontWeight={900}>
+                      {safetyReport.is_safe === false
+                        ? t('Drug Safety Warning', 'تحذير أمان وتعارضات دوائية')
+                        : t('Prescription Looks Safe', 'الأدوية آمنة للاستخدام')}
+                    </Typography>
+                    {safetyReport.summary && (
+                      <Typography variant="body2" fontWeight={700} sx={{ mt: 0.5 }}>
+                        {safetyReport.summary}
+                      </Typography>
+                    )}
+                    {Array.isArray(safetyReport.warnings) &&
+                      safetyReport.warnings.map((w, i) => (
+                        <Typography key={i} variant="body2" sx={{ mt: 0.25 }}>• {w}</Typography>
+                      ))}
+                    {Array.isArray(safetyReport.alternatives) && safetyReport.alternatives.length > 0 && (
+                      <Box sx={{ mt: 1 }}>
+                        <Typography variant="caption" fontWeight={900} sx={{ display: 'block' }}>
+                          {t('Safer Egyptian Alternatives', 'البدائل المصرية الآمنة')}:
+                        </Typography>
+                        {safetyReport.alternatives.map((alt, i) => (
+                          <Typography key={i} variant="caption" sx={{ display: 'block', fontWeight: 700 }}>
+                            ✓ {alt}
+                          </Typography>
+                        ))}
+                      </Box>
+                    )}
+                  </Alert>
+                )}
               </Stack>
             </Paper>
 
@@ -3196,6 +3392,53 @@ export default function NewPrescriptionPage() {
             </div>
           </Container>
         </Box>
+
+        {/* Clinical Calculators Dialog */}
+        <ClinicalCalculatorsDialog
+          open={calcOpen}
+          onClose={() => setCalcOpen(false)}
+          patient={{
+            ...(selectedPatient || {}),
+            age: patientInfo?.age || selectedPatient?.age,
+            gender: patientInfo?.sex || selectedPatient?.gender,
+            conditions: patientInfo?.conditions || selectedPatient?.conditions,
+            isDiabetic: patientInfo?.isDiabetic || selectedPatient?.isDiabetic,
+          }}
+          vitals={form}
+          specialty={doctorSpecialty.ar || doctorSpecialty.en || ''}
+          latestCreatinine={latestCreatinine}
+          isArabic={isArabic}
+          onInsertToReport={handleInsertCalcScore}
+        />
+
+        {/* Egyptian Drug Alternatives Dialog */}
+        <EgyptianDrugAlternativesDialog
+          open={altDialog.open}
+          onClose={() => setAltDialog({ open: false, index: -1, drugName: '', matched: null })}
+          drugName={altDialog.drugName}
+          matchedDrug={altDialog.matched}
+          isArabic={isArabic}
+          patientContext={[
+            (patientInfo?.age || selectedPatient?.age) ? `Age ${patientInfo?.age || selectedPatient?.age}` : '',
+            (patientInfo?.sex || selectedPatient?.gender) ? `Gender ${patientInfo?.sex || selectedPatient?.gender}` : '',
+            (patientInfo?.conditions || selectedPatient?.conditions) ? `Conditions: ${patientInfo?.conditions || selectedPatient?.conditions}` : '',
+            (patientInfo?.allergies || selectedPatient?.allergies) ? `Allergies: ${patientInfo?.allergies || selectedPatient?.allergies}` : '',
+          ].filter(Boolean).join(', ')}
+          currentMeds={[
+            selectedPatient?.medications,
+            ...medicationsList.filter((_, i) => i !== altDialog.index).map((m) => m.name).filter(Boolean),
+          ].filter(Boolean).join(', ')}
+          onReplace={({ name, dose, frequency }) => {
+            if (altDialog.index < 0) return;
+            setMedicationsList((prev) =>
+              prev.map((item, j) =>
+                j === altDialog.index
+                  ? { ...item, name, dose: dose || item.dose, frequency: frequency || item.frequency }
+                  : item
+              )
+            );
+          }}
+        />
 
         {/* Snackbar */}
         <Snackbar

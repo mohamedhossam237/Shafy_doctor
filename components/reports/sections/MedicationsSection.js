@@ -26,6 +26,7 @@ import {
 } from 'firebase/firestore';
 import { addDoc } from '@/lib/offlineFirestore';
 import SectionWrapper from './SectionWrapper';
+import { EgyptianDrugHelperStrip, EgyptianDrugAlternativesDialog } from '@/components/ai/EgyptianDrugHelper';
 
 export default function MedicationsSection({
   t,
@@ -39,6 +40,7 @@ export default function MedicationsSection({
   isArabic,
 }) {
   const [openAddDrug, setOpenAddDrug] = React.useState(false);
+  const [altDialog, setAltDialog] = React.useState({ open: false, index: -1, drugName: '', matched: null });
   const [newDrug, setNewDrug] = React.useState({
     displayName: '',
     genericName: '',
@@ -266,9 +268,48 @@ export default function MedicationsSection({
                   <DeleteOutlineIcon />
                 </IconButton>
               </Grid>
+
+              <Grid item xs={12}>
+                <EgyptianDrugHelperStrip
+                  med={m}
+                  isArabic={isArabic}
+                  onSelectDrug={(drug) => {
+                    updateMedication(idx, 'name', drug.brand);
+                    if (!m.dose && drug.defaultDose) updateMedication(idx, 'dose', drug.defaultDose);
+                    if (!m.frequency && drug.defaultFrequency) updateMedication(idx, 'frequency', drug.defaultFrequency);
+                    if (!m.duration && drug.defaultDuration) updateMedication(idx, 'duration', drug.defaultDuration);
+                  }}
+                  onPickDose={(dose, drug) => {
+                    updateMedication(idx, 'dose', dose);
+                    if (!m.frequency && drug.defaultFrequency) updateMedication(idx, 'frequency', drug.defaultFrequency);
+                  }}
+                  onOpenAlternatives={(drugName, matched) =>
+                    setAltDialog({ open: true, index: idx, drugName, matched })
+                  }
+                />
+              </Grid>
             </Grid>
           </Paper>
         ))}
+
+        <EgyptianDrugAlternativesDialog
+          open={altDialog.open}
+          onClose={() => setAltDialog({ open: false, index: -1, drugName: '', matched: null })}
+          drugName={altDialog.drugName}
+          matchedDrug={altDialog.matched}
+          isArabic={isArabic}
+          currentMeds={medicationsList
+            .filter((_, i) => i !== altDialog.index)
+            .map((x) => x.name)
+            .filter(Boolean)
+            .join(', ')}
+          onReplace={({ name, dose, frequency }) => {
+            if (altDialog.index < 0) return;
+            updateMedication(altDialog.index, 'name', name);
+            if (dose) updateMedication(altDialog.index, 'dose', dose);
+            if (frequency) updateMedication(altDialog.index, 'frequency', frequency);
+          }}
+        />
 
         <Button
           onClick={addMedication}

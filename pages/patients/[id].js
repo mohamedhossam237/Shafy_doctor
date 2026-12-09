@@ -50,6 +50,10 @@ import AddLabReportDialog from '@/components/reports/AddLabReportDialog';
 import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
 import AttachmentsGallery from '@/components/clinic/AttachmentsGallery';
 import { followUpInfo } from '@/lib/clinic/followUps';
+import CalculateRoundedIcon from '@mui/icons-material/CalculateRounded';
+import LabTrendAnalyzer from '@/components/ai/LabTrendAnalyzer';
+import ClinicalCalculatorsDialog from '@/components/ai/ClinicalCalculatorsDialog';
+import { fetchPatientLabHistory, findLatestCreatinine } from '@/lib/labTrends';
 
 /* ---------------- utils ---------------- */
 function toDate(val) {
@@ -290,6 +294,30 @@ export default function PatientDetailsPage() {
   const [aiBusy, setAiBusy] = React.useState(false);
   const [aiText, setAiText] = React.useState('');
   const [aiErr, setAiErr] = React.useState('');
+
+  // Proactive AI: Calculators + Latest Creatinine
+  const [calcOpen, setCalcOpen] = React.useState(false);
+  const [doctorSpecialty, setDoctorSpecialty] = React.useState('');
+  const [latestCreatinine, setLatestCreatinine] = React.useState(null);
+
+  React.useEffect(() => {
+    if (!user?.uid) return;
+    getDoc(doc(db, 'doctors', user.uid))
+      .then((s) => {
+        if (s.exists()) {
+          const d = s.data();
+          setDoctorSpecialty(d.specialty_ar || d.specialty_en || '');
+        }
+      })
+      .catch(() => {});
+  }, [user?.uid]);
+
+  React.useEffect(() => {
+    if (!id || !user?.uid) return;
+    fetchPatientLabHistory({ patientId: String(id), doctorUid: user.uid })
+      .then((hist) => setLatestCreatinine(findLatestCreatinine(hist)))
+      .catch(() => {});
+  }, [id, user?.uid, reports.length]);
 
   // external lab results
   const [xLabLoading, setXLabLoading] = React.useState(true);
@@ -1647,6 +1675,20 @@ export default function PatientDetailsPage() {
                       {/* Labs / X-rays photographed by the assistant */}
                       <AttachmentsGallery patientId={patient.id} isArabic={isArabic} />
 
+                      {/* Proactive AI: Longitudinal Lab Trend & Camera Scanner */}
+                      <LabTrendAnalyzer
+                        patientId={patient.id}
+                        doctorUid={user?.uid}
+                        isArabic={isArabic}
+                        patientContext={`Age: ${patient?.age || 'N/A'}, Gender: ${patient?.gender || 'N/A'}, Conditions: ${Array.isArray(patient?.conditions) ? patient.conditions.join(', ') : (patient?.conditions || 'None')}, Meds: ${Array.isArray(patient?.medications) ? patient.medications.join(', ') : (patient?.medications || 'None')}`}
+                        onSaved={() => {
+                          setOkMsg(label('Lab snapshot saved to patient timeline.', 'تم حفظ نتائج التحليل في سجل المريض.'));
+                          fetchPatientLabHistory({ patientId: patient.id, doctorUid: user?.uid })
+                            .then((hist) => setLatestCreatinine(findLatestCreatinine(hist)))
+                            .catch(() => {});
+                        }}
+                      />
+
                       {/* Dedicated Medical File Intake Card */}
                       <Paper
                         elevation={0}
@@ -1715,9 +1757,28 @@ export default function PatientDetailsPage() {
                             </Box>
                           </Stack>
                           {!editMode.vitals ? (
-                            <IconButton size="small" onClick={() => handleEditModeToggle('vitals')} sx={{ bgcolor: '#f1f5f9' }}>
-                              <EditOutlinedIcon fontSize="small" />
-                            </IconButton>
+                            <Stack direction="row" spacing={0.75} alignItems="center">
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                startIcon={<CalculateRoundedIcon sx={{ fontSize: 16 }} />}
+                                onClick={() => setCalcOpen(true)}
+                                sx={{
+                                  borderRadius: '10px',
+                                  fontWeight: 800,
+                                  fontSize: '0.74rem',
+                                  textTransform: 'none',
+                                  borderColor: '#bfdbfe',
+                                  bgcolor: '#eff6ff',
+                                  color: '#1d4ed8',
+                                }}
+                              >
+                                {label('Calculators', 'حاسبات طبية')}
+                              </Button>
+                              <IconButton size="small" onClick={() => handleEditModeToggle('vitals')} sx={{ bgcolor: '#f1f5f9' }}>
+                                <EditOutlinedIcon fontSize="small" />
+                              </IconButton>
+                            </Stack>
                           ) : (
                             <Stack direction="row" spacing={0.75}>
                               <Button size="small" onClick={() => handleCancelEdit('vitals')} color="inherit">{label('Cancel', 'إلغاء')}</Button>
@@ -2586,6 +2647,16 @@ export default function PatientDetailsPage() {
 
           {/* View report (read-only) */}
           <ReportInlineView report={viewReport} isArabic={isArabic} onClose={() => setViewReport(null)} />
+
+          {/* Clinical Calculators Dialog */}
+          <ClinicalCalculatorsDialog
+            open={calcOpen}
+            onClose={() => setCalcOpen(false)}
+            patient={patient || {}}
+            specialty={doctorSpecialty}
+            latestCreatinine={latestCreatinine}
+            isArabic={isArabic}
+          />
 
 
           <Snackbar
