@@ -29,6 +29,7 @@ import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import DescriptionRoundedIcon from '@mui/icons-material/DescriptionRounded';
 import LocalDocsPanel from '@/components/AskShafy/LocalDocsPanel';
+import { useAuth } from '@/providers/AuthProvider';
 
 import { auth } from '@/lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -64,6 +65,32 @@ const LOADING_STEPS = [
   { en: 'Reading your clinic records…', ar: 'بقرأ سجلات العيادة…' },
   { en: 'Checking trusted medical sources…', ar: 'بدوّر في المصادر الطبية الموثوقة…' },
   { en: 'Writing the answer…', ar: 'بكتب الإجابة…' },
+];
+
+const DENTAL_SUGGESTIONS = [
+  {
+    icon: EventNoteRoundedIcon, en: 'Dental clinic', ar: 'عيادة الأسنان',
+    items: [
+      { en: 'Summarize my dental procedures booked for today', ar: 'لخّص إجراءات الأسنان المحجوزة النهارده' },
+      { en: 'Break down this month’s revenue by dental procedure', ar: 'حلّل إيراد الشهر حسب إجراء الأسنان' },
+    ],
+  },
+  {
+    icon: MedicalServicesRoundedIcon, en: 'Clinical dentistry', ar: 'مساعد أسنان سريري',
+    items: [
+      { en: 'What should I assess in a patient with spontaneous tooth pain?', ar: 'إيه اللي أقيّمه مع مريض عنده ألم تلقائي في سن؟' },
+      { en: 'Find guidelines for dental extraction in patients taking anticoagulants', ar: 'هات إرشادات خلع الأسنان لمرضى أدوية السيولة من المصادر' },
+      { en: 'Find prescribing guidance on acute dental abscess and penicillin allergy', ar: 'هات إرشادات وصف الدواء لخراج الأسنان مع حساسية البنسلين من المصادر' },
+      { en: 'What should I review before selecting dental anesthesia for a cardiac patient?', ar: 'أراجع إيه قبل اختيار التخدير الموضعي لمريض قلب؟' },
+    ],
+  },
+  {
+    icon: ChatRoundedIcon, en: 'Patient communication', ar: 'التواصل مع المرضى',
+    items: [
+      { en: 'Draft a WhatsApp reminder for a dental recall', ar: 'اكتب مسودة واتساب للتذكير بالمراجعة الدورية للأسنان' },
+      { en: 'Explain dental implants and bridges in simple terms for a patient', ar: 'اشرح للمريض الزرعة والجسر بكلام بسيط' },
+    ],
+  },
 ];
 
 const storageKey = (uid) => `shafy-doctor-ask:${uid}`;
@@ -110,6 +137,7 @@ function SourcesPanel({ sources, t }) {
 }
 
 export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQuestion = '' }) {
+  const { isDentist } = useAuth();
   const isArabic = lang ? lang === 'ar' : isArabicProp !== false;
   const apiLang = isArabic ? 'ar' : 'en';
   const t = (en, ar) => (isArabic ? ar : en);
@@ -425,7 +453,7 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
               </Typography>
             </Box>
             <Box sx={{ width: '100%', display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' } }}>
-              {SUGGESTIONS.map((group) => (
+              {(isDentist ? DENTAL_SUGGESTIONS : SUGGESTIONS).map((group) => (
                 <Box key={group.en} sx={{ p: 1.5, borderRadius: 3, border: (th) => `1px solid ${alpha(th.palette.divider, 0.8)}`, bgcolor: 'background.paper' }}>
                   <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mb: 1 }}>
                     <group.icon sx={{ fontSize: 18, color: 'primary.main' }} />

@@ -5,6 +5,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { Box, Badge } from '@mui/material';
+import { ThemeProvider } from '@mui/material/styles';
 
 import SpaceDashboardRoundedIcon from '@mui/icons-material/SpaceDashboardRounded';
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
@@ -26,13 +27,14 @@ import AddCircleRoundedIcon from '@mui/icons-material/AddCircleRounded';
 import VerifiedRoundedIcon from '@mui/icons-material/VerifiedRounded';
 import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import ArrowBackIosNewRoundedIcon from '@mui/icons-material/ArrowBackIosNewRounded';
-import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
+import DentalToothIcon from '@/components/DentalToothIcon';
 import DoctorRouteGuard from '@/components/DoctorRouteGuard';
 import { useUnreadCounts } from '@/hooks/useUnreadCounts';
 import { useAuth } from '@/providers/AuthProvider';
 import { db } from '@/lib/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import globalCache from '@/lib/cache';
+import theme, { dentalTheme } from '@/theme';
 
 function isActivePath(pathname, href) {
   if (!pathname) return false;
@@ -61,6 +63,21 @@ const ROUTE_META = [
     match: (p) => p.startsWith('/appointments'),
     ar: { title: 'جدول المواعيد والحجوزات', subtitle: 'إدارة مواعيد اليوم، التأكيدات، وحالات الحضور' },
     en: { title: 'Appointments Schedule', subtitle: 'Manage today’s bookings, confirmations, and visit status' },
+  },
+  {
+    match: (p) => p.startsWith('/dental/procedures'),
+    ar: { title: 'الإجراءات والأسعار', subtitle: 'إدارة أسعار الإجراءات ومدتها وعدد جلساتها' },
+    en: { title: 'Procedures & Pricing', subtitle: 'Manage procedure prices, durations, and sessions' },
+  },
+  {
+    match: (p) => p.startsWith('/dental/presentation'),
+    ar: { title: 'خطة العلاج للمريض', subtitle: 'عرض توضيحي للمريض مع المراحل والأسعار' },
+    en: { title: 'Patient Treatment Plan', subtitle: 'Chair-side presentation with phases and pricing' },
+  },
+  {
+    match: (p) => p.startsWith('/dental/cases') || p.startsWith('/dental/chart'),
+    ar: { title: 'حالات الأسنان', subtitle: 'متابعة حالات الأسنان وخطط العلاج' },
+    en: { title: 'Dental Cases', subtitle: 'Manage dental cases and treatment plans' },
   },
   {
     match: (p) => p.startsWith('/patients'),
@@ -138,7 +155,8 @@ export default function AppLayout({
   const pathname = (router?.asPath || '/').split('?')[0] || '/';
   const liveUnread = useUnreadCounts();
   const [mobileOpen, setMobileOpen] = React.useState(false);
-  const [doctorProfile, setDoctorProfile] = React.useState(() => globalCache.doctorProfile || null);
+  const [cachedProfile, setDoctorProfile] = React.useState(() => globalCache.doctorProfile || null);
+  const doctorProfile = cachedProfile?._uid === user?.uid ? cachedProfile : profile;
 
   const isArabic = React.useMemo(() => {
     const q = router?.query || {};
@@ -234,6 +252,17 @@ export default function AppLayout({
 
   const resolvedTitle = title || matchedMeta.title;
   const resolvedSubtitle = subtitle ?? matchedMeta.subtitle;
+  const brandName = isDentist
+    ? (isArabic ? 'شافي لأطباء الأسنان' : 'Shafy Dental')
+    : (isArabic ? 'شافي للطبيب' : 'Shafy Doctor');
+  const patientNav = isDentist
+    ? { label: isArabic ? 'الحالات' : 'Cases', href: '/dental/cases', icon: DentalToothIcon }
+    : { label: isArabic ? 'سجلات المرضى' : 'Patients Roster', href: '/patients', icon: PeopleAltRoundedIcon };
+  const PatientIcon = patientNav.icon;
+  const isNavActive = (href) => isActivePath(pathname, href)
+    || (isDentist && href === '/dental/cases' && (
+      isActivePath(pathname, '/patients') || isActivePath(pathname, '/dental/chart') || isActivePath(pathname, '/dental/presentation')
+    ));
 
   const doctorDisplayName = React.useMemo(() => {
     if (doctorProfile) {
@@ -255,11 +284,13 @@ export default function AppLayout({
         (isArabic
           ? doctorProfile.specialty_ar || doctorProfile.clinicName_ar || doctorProfile.specialty
           : doctorProfile.specialty_en || doctorProfile.clinicName_en || doctorProfile.specialty) ||
-        (isArabic ? 'عيادة شافي الطبية' : 'Shafy Medical Clinic')
+        (isDentist
+          ? (isArabic ? 'عيادة الأسنان' : 'Dental Clinic')
+          : (isArabic ? 'عيادة شافي الطبية' : 'Shafy Medical Clinic'))
       );
     }
     return isArabic ? 'عيادة شافي الطبية' : 'Shafy Medical Clinic';
-  }, [doctorProfile, isArabic]);
+  }, [doctorProfile, isArabic, isDentist]);
 
   const doctorAvatarUrl =
     doctorProfile?.profileImage ||
@@ -276,16 +307,13 @@ export default function AppLayout({
     return (raw[0] || (isArabic ? 'د' : 'D')).toUpperCase();
   }, [doctorProfile, user, isArabic]);
 
-  const primaryMenu = React.useMemo(
-    () => [
+  const primaryMenu = [
       { label: isArabic ? 'لوحة القيادة الإكلينيكية' : 'Clinical Dashboard', href: '/', icon: SpaceDashboardRoundedIcon },
       { label: isArabic ? 'المواعيد والحجوزات' : 'Appointments', href: '/appointments', icon: CalendarMonthRoundedIcon },
-      { label: isArabic ? 'سجلات المرضى' : 'Patients Roster', href: '/patients', icon: PeopleAltRoundedIcon },
+      patientNav,
       { label: isArabic ? 'التقارير الطبية' : 'Medical Reports', href: '/patient-reports', icon: DescriptionRoundedIcon },
       { label: isArabic ? 'المساعد الذكي شافي AI' : 'Ask Shafy AI', href: '/ask-shafy', icon: AutoAwesomeRoundedIcon, featured: true },
-    ],
-    [isArabic]
-  );
+  ];
 
   const secondaryMenu = React.useMemo(
     () => [
@@ -296,19 +324,20 @@ export default function AppLayout({
       { label: isArabic ? 'الرسائل' : 'Messages', href: '/messages', icon: MailOutlineRoundedIcon, badge: effectiveUnread.messages },
       { label: isArabic ? 'الإشعارات' : 'Notifications', href: '/notifications', icon: NotificationsNoneRoundedIcon, badge: effectiveUnread.notifications },
       { label: isArabic ? 'الملف الشخصي والعيادة' : 'Profile & Clinic', href: '/profile', icon: AccountCircleRoundedIcon },
-      { label: isArabic ? 'مخطط الأسنان' : 'Dental Chart', href: '/dental/chart', icon: LocalHospitalIcon },
+      ...(isDentist ? [{ label: isArabic ? 'الإجراءات والأسعار' : 'Procedures & Pricing', href: '/dental/procedures', icon: DentalToothIcon }] : []),
       { label: isArabic ? 'المزيد والإعدادات' : 'More & Settings', href: '/more', icon: GridViewRoundedIcon },
-    ].filter((item) => !(item.href === '/dental/chart' && !isDentist)),
+    ],
     [isArabic, effectiveUnread.messages, effectiveUnread.notifications, isDentist]
   );
 
   const renderNavItem = (item) => {
-    const active = isActivePath(pathname, item.href);
+    const active = isNavActive(item.href);
     const Icon = item.icon;
     return (
       <li key={item.href} style={{ marginBottom: '4px' }}>
         <Link
           href={withLang(item.href)}
+          aria-current={active ? 'page' : undefined}
           onClick={() => setMobileOpen(false)}
           className={`sidebar-nav-link ${active ? 'active' : ''} ${item.featured ? 'ai-featured' : ''}`}
         >
@@ -316,7 +345,7 @@ export default function AppLayout({
             <Icon
               sx={{
                 fontSize: 20,
-                color: active ? '#1d4ed8' : item.featured ? '#2563eb' : '#64748b',
+                color: active ? 'var(--brand-700)' : item.featured ? 'var(--brand-600)' : '#64748b',
                 flexShrink: 0,
               }}
             />
@@ -332,7 +361,7 @@ export default function AppLayout({
                   fontWeight: 900,
                   padding: '2px 7px',
                   borderRadius: '999px',
-                  background: 'linear-gradient(135deg, #2563eb, #4f46e5)',
+                  background: 'linear-gradient(135deg, var(--brand-600), var(--indigo-600))',
                   color: '#ffffff',
                   letterSpacing: '0.02em',
                 }}
@@ -365,8 +394,8 @@ export default function AppLayout({
                   width: '7px',
                   height: '7px',
                   borderRadius: '50%',
-                  background: 'linear-gradient(135deg, #2563eb, #0ea5e9)',
-                  boxShadow: '0 0 0 3px rgba(37, 99, 235, 0.2)',
+                  background: 'linear-gradient(135deg, var(--brand-600), var(--sky-500))',
+                  boxShadow: '0 0 0 3px rgba(var(--brand-rgb), 0.2)',
                 }}
               />
             )}
@@ -379,11 +408,11 @@ export default function AppLayout({
   const LayoutContent = (
     <Box
       dir={isArabic ? 'rtl' : 'ltr'}
-      className="shafy-shell shafy-canvas"
+      className={`shafy-shell shafy-canvas${isDentist ? ' shafy-dental' : ''}`}
       sx={{ textAlign: isArabic ? 'right' : 'left' }}
     >
       <Head>
-        <title>{`${resolvedTitle} | Shafy Doctor`}</title>
+        <title>{`${resolvedTitle} | ${brandName}`}</title>
       </Head>
 
       {/* Mobile Drawer Backdrop */}
@@ -411,15 +440,15 @@ export default function AppLayout({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  boxShadow: '0 6px 18px -4px rgba(37, 99, 235, 0.28)',
+                  boxShadow: '0 6px 18px -4px rgba(var(--brand-rgb), 0.28)',
                   overflow: 'hidden',
-                  border: '1.5px solid #bfdbfe',
+                  border: '1.5px solid var(--brand-200)',
                   flexShrink: 0,
                 }}
               >
                 <img
                   src={logoSrc || '/logo.png'}
-                  alt="Shafy Doctor"
+                  alt={brandName}
                   style={{ width: '100%', height: '100%', objectFit: 'contain', padding: '4px' }}
                 />
               </div>
@@ -435,13 +464,13 @@ export default function AppLayout({
                     overflow: 'hidden',
                   }}
                 >
-                  {isArabic ? 'شافي للطبيب' : 'Shafy Doctor'}
+                  {brandName}
                 </div>
                 <span
                   style={{
                     fontSize: '0.72rem',
                     fontWeight: 800,
-                    background: 'linear-gradient(135deg, #2563eb, #0ea5e9)',
+                    background: 'linear-gradient(135deg, var(--brand-600), var(--sky-500))',
                     WebkitBackgroundClip: 'text',
                     WebkitTextFillColor: 'transparent',
                   }}
@@ -470,13 +499,13 @@ export default function AppLayout({
             style={{
               padding: '12px',
               borderRadius: '16px',
-              background: 'linear-gradient(135deg, #eff6ff 0%, #f8fbff 100%)',
-              border: '1px solid #bfdbfe',
+              background: 'linear-gradient(135deg, var(--brand-50) 0%, #f8fbff 100%)',
+              border: '1px solid var(--brand-200)',
               display: 'flex',
               alignItems: 'center',
               gap: '12px',
               textDecoration: 'none',
-              boxShadow: '0 4px 14px -6px rgba(37, 99, 235, 0.2)',
+              boxShadow: '0 4px 14px -6px rgba(var(--brand-rgb), 0.2)',
               transition: 'transform 0.2s ease',
             }}
           >
@@ -485,7 +514,7 @@ export default function AppLayout({
                 width: '44px',
                 height: '44px',
                 borderRadius: '13px',
-                background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 60%, #4f46e5 100%)',
+                background: 'linear-gradient(135deg, var(--brand-600) 0%, var(--brand-700) 60%, var(--indigo-600) 100%)',
                 color: '#ffffff',
                 display: 'flex',
                 alignItems: 'center',
@@ -494,7 +523,7 @@ export default function AppLayout({
                 fontSize: '1.05rem',
                 flexShrink: 0,
                 overflow: 'hidden',
-                border: '2px solid #93c5fd',
+                border: '2px solid var(--brand-300)',
                 boxShadow: '0 4px 12px rgba(37, 99, 235, 0.3)',
               }}
             >
@@ -524,7 +553,7 @@ export default function AppLayout({
               <div
                 style={{
                   fontSize: '0.72rem',
-                  color: '#2563eb',
+                  color: 'var(--brand-600)',
                   fontWeight: 700,
                   whiteSpace: 'nowrap',
                   textOverflow: 'ellipsis',
@@ -554,12 +583,12 @@ export default function AppLayout({
                     alignItems: 'center',
                     gap: '4px',
                     fontSize: '0.66rem',
-                    color: '#7c3aed',
+                    color: 'var(--brand-700)',
                     fontWeight: 800,
                     marginTop: '2px',
                   }}
                 >
-                  <LocalHospitalIcon sx={{ fontSize: 13 }} />
+                  <DentalToothIcon sx={{ fontSize: 13 }} />
                   <span>{isArabic ? 'طبيب أسنان' : 'Dentist'}</span>
                 </div>
               )}
@@ -718,7 +747,7 @@ export default function AppLayout({
                   transition: 'all 0.2s ease',
                 }}
               >
-                <TranslateRoundedIcon sx={{ fontSize: 16, color: '#2563eb' }} />
+                <TranslateRoundedIcon sx={{ fontSize: 16, color: 'var(--brand-600)' }} />
                 <span>{isArabic ? 'EN' : 'AR'}</span>
               </button>
 
@@ -755,10 +784,10 @@ export default function AppLayout({
                   height: '40px',
                   padding: '0 12px',
                   borderRadius: '12px',
-                  background: '#eff6ff',
-                  border: '1px solid #bfdbfe',
+                  background: 'var(--brand-50)',
+                  border: '1px solid var(--brand-200)',
                   fontSize: '0.8rem',
-                  color: '#1d4ed8',
+                  color: 'var(--brand-700)',
                   fontWeight: 800,
                   textDecoration: 'none',
                 }}
@@ -817,10 +846,10 @@ export default function AppLayout({
               className={`mobile-nav-item ${isActivePath(pathname, '/ask-shafy') ? 'active' : ''}`}
               style={{
                 background: isActivePath(pathname, '/ask-shafy')
-                  ? 'linear-gradient(135deg, #2563eb, #4f46e5)'
-                  : '#eff6ff',
-                color: isActivePath(pathname, '/ask-shafy') ? '#ffffff' : '#1d4ed8',
-                border: '1px solid #bfdbfe',
+                  ? 'linear-gradient(135deg, var(--brand-600), var(--indigo-600))'
+                  : 'var(--brand-50)',
+                color: isActivePath(pathname, '/ask-shafy') ? '#ffffff' : 'var(--brand-700)',
+                border: '1px solid var(--brand-200)',
               }}
             >
               <AutoAwesomeRoundedIcon sx={{ fontSize: 21 }} />
@@ -828,11 +857,12 @@ export default function AppLayout({
             </Link>
 
             <Link
-              href={withLang('/patients')}
-              className={`mobile-nav-item ${isActivePath(pathname, '/patients') ? 'active' : ''}`}
+              href={withLang(patientNav.href)}
+              aria-current={isNavActive(patientNav.href) ? 'page' : undefined}
+              className={`mobile-nav-item ${isNavActive(patientNav.href) ? 'active' : ''}`}
             >
-              <PeopleAltRoundedIcon sx={{ fontSize: 21 }} />
-              <span>{isArabic ? 'المرضى' : 'Patients'}</span>
+              <PatientIcon sx={{ fontSize: 21 }} />
+              <span>{isDentist ? patientNav.label : (isArabic ? 'المرضى' : 'Patients')}</span>
             </Link>
 
             <button
@@ -849,5 +879,9 @@ export default function AppLayout({
     </Box>
   );
 
-  return <DoctorRouteGuard>{LayoutContent}</DoctorRouteGuard>;
+  return (
+    <DoctorRouteGuard>
+      <ThemeProvider theme={isDentist ? dentalTheme : theme}>{LayoutContent}</ThemeProvider>
+    </DoctorRouteGuard>
+  );
 }

@@ -46,6 +46,9 @@ import {
 } from 'firebase/firestore';
 import { updateDoc } from '@/lib/offlineFirestore';
 import { useAuth } from '@/providers/AuthProvider';
+import DentalPatientSummary from '@/components/dental/DentalPatientSummary';
+import DentalCalculatorsDialog from '@/components/dental/DentalCalculatorsDialog';
+import { dentalAlerts } from '@/lib/dental';
 import AddLabReportDialog from '@/components/reports/AddLabReportDialog';
 import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
 import AttachmentsGallery from '@/components/clinic/AttachmentsGallery';
@@ -274,7 +277,7 @@ export default function PatientDetailsPage() {
   const router = useRouter();
   const { id } = router.query;
   const isArabic = router?.query?.lang === 'ar' || router?.query?.ar === '1';
-  const { user } = useAuth();
+  const { user, doctorUid, isDentist } = useAuth();
 
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
@@ -1304,6 +1307,18 @@ export default function PatientDetailsPage() {
                 </div>
               </div>
 
+              {isDentist && <DentalPatientSummary patientId={patient.id} doctorUid={doctorUid} isArabic={isArabic} router={router} />}
+
+              {isDentist && dentalAlerts(patient).map((alert) => (
+                <Alert
+                  key={alert.t}
+                  severity={alert.c === '#dc2626' ? 'error' : alert.c === '#d97706' ? 'warning' : 'info'}
+                  sx={{ mb: 1, borderRadius: 3, fontWeight: 700, borderInlineStart: `4px solid ${alert.c}` }}
+                >
+                  {alert.t}
+                </Alert>
+              ))}
+
               {/* 4 Top-Accented Glass KPI Cards */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
                 {[
@@ -1773,7 +1788,7 @@ export default function PatientDetailsPage() {
                                   color: '#1d4ed8',
                                 }}
                               >
-                                {label('Calculators', 'حاسبات طبية')}
+                                {isDentist ? label('Dental calculators', 'حاسبات الأسنان') : label('Calculators', 'حاسبات طبية')}
                               </Button>
                               <IconButton size="small" onClick={() => handleEditModeToggle('vitals')} sx={{ bgcolor: '#f1f5f9' }}>
                                 <EditOutlinedIcon fontSize="small" />
@@ -2649,14 +2664,16 @@ export default function PatientDetailsPage() {
           <ReportInlineView report={viewReport} isArabic={isArabic} onClose={() => setViewReport(null)} />
 
           {/* Clinical Calculators Dialog */}
-          <ClinicalCalculatorsDialog
-            open={calcOpen}
-            onClose={() => setCalcOpen(false)}
-            patient={patient || {}}
-            specialty={doctorSpecialty}
-            latestCreatinine={latestCreatinine}
-            isArabic={isArabic}
-          />
+          {isDentist
+            ? <DentalCalculatorsDialog open={calcOpen} onClose={() => setCalcOpen(false)} isArabic={isArabic} weight={patient?.weight} />
+            : <ClinicalCalculatorsDialog
+                open={calcOpen}
+                onClose={() => setCalcOpen(false)}
+                patient={patient || {}}
+                specialty={doctorSpecialty}
+                latestCreatinine={latestCreatinine}
+                isArabic={isArabic}
+              />}
 
 
           <Snackbar

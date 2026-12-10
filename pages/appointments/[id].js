@@ -37,7 +37,7 @@ import {
   collection,
 } from 'firebase/firestore';
 import { updateDoc } from '@/lib/offlineFirestore';
-import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
+import { dentalBookingLabel, getAppointmentTypeInfo } from '@/lib/appointmentUtils';
 import AppointmentQueueCard from '@/components/clinic/AppointmentQueueCard';
 import AttachmentsGallery from '@/components/clinic/AttachmentsGallery';
 
@@ -170,7 +170,7 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
 
         // ✅ Always use the doctor’s configured checkupPrice initially
         let doctorPrice = data.doctorPrice ?? data.checkupFee ?? 0;
-        if (!doctorPrice && (data.doctorId || data.doctorUID)) {
+        if (!data.procedureKey && !doctorPrice && (data.doctorId || data.doctorUID)) {
           const docSnap = await getDoc(doc(db, 'doctors', String(data.doctorId || data.doctorUID)));
           if (docSnap.exists()) {
             const dData = docSnap.data();
@@ -350,6 +350,7 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
                         );
                       })()}
                   </Stack>
+                  {appt?.procedure && <Typography>{dentalBookingLabel(appt, isAr)}</Typography>}
                   {queueNo && (
                     <Typography variant="body2" color="text.secondary">
                       {t('Serial Number', 'الرقم التسلسلي')}: #{formatNumber(queueNo, isAr)}

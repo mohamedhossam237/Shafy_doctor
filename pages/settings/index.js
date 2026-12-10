@@ -1,17 +1,25 @@
 // /pages/settings/index.js
 'use client';
 import * as React from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
-  Box, Container, Paper, Stack, Typography, Switch, FormControlLabel, Divider, Button
+  Alert, Box, Container, Paper, Stack, Typography, Switch, FormControlLabel, Divider, Button
 } from '@mui/material';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
+import { doc, updateDoc } from 'firebase/firestore';
 
 import AppLayout from '@/components/AppLayout';
+import DentalToothIcon from '@/components/DentalToothIcon';
 import Protected from '@/components/Protected';
+import { db } from '@/lib/firebase';
+import { useAuth } from '@/providers/AuthProvider';
 
 export default function SettingsPage() {
   const router = useRouter();
+  const { user, doctorUid, isDentist, updateProfile } = useAuth();
+  const [savingPractice, setSavingPractice] = React.useState(false);
+  const [practiceStatus, setPracticeStatus] = React.useState(null);
   const [isArabic, setIsArabic] = React.useState(true);
   React.useEffect(() => {
     const q = router?.query || {};
@@ -21,6 +29,23 @@ export default function SettingsPage() {
   }, [router?.query]);
 
   const label = React.useCallback((en, ar) => (isArabic ? ar : en), [isArabic]);
+  const uid = doctorUid || user?.uid;
+
+  async function savePracticeType(dental) {
+    if (!uid || savingPractice) return;
+    setSavingPractice(true);
+    setPracticeStatus(null);
+    const patch = { practiceType: dental ? 'dental' : 'general', isDentist: dental };
+    try {
+      await updateDoc(doc(db, 'doctors', uid), patch);
+      updateProfile(patch);
+      setPracticeStatus('success');
+    } catch {
+      setPracticeStatus('error');
+    } finally {
+      setSavingPractice(false);
+    }
+  }
 
   // local demos (wire to your theme/store if needed)
   const [emailNotifs, setEmailNotifs] = React.useState(true);
@@ -31,6 +56,39 @@ export default function SettingsPage() {
       <AppLayout>
         <Box dir={isArabic ? 'rtl' : 'ltr'} sx={{ textAlign: isArabic ? 'right' : 'left' }}>
           <Container maxWidth="md" sx={{ py: 2 }}>
+            <Paper variant="outlined" sx={{ p: 2, mb: 2, borderRadius: 3 }}>
+              <Stack spacing={1}>
+                <Typography variant="h6" component="h2">
+                  {label('Practice type', 'نوع العيادة')}
+                </Typography>
+                <FormControlLabel
+                  control={<Switch checked={isDentist} disabled={!uid || savingPractice} onChange={(_, checked) => savePracticeType(checked)} />}
+                  label={label('Dental practice', 'عيادة أسنان')}
+                />
+                <Typography variant="body2" color="text.secondary">
+                  {label('Enable the dental workspace, treatment charts, and procedure pricing.', 'فعّل مساحة حالات الأسنان ومخططات العلاج وأسعار الإجراءات.')}
+                </Typography>
+                {practiceStatus && (
+                  <Alert severity={practiceStatus}>
+                    {practiceStatus === 'success'
+                      ? label('Practice type saved.', 'تم حفظ نوع العيادة.')
+                      : label('Could not save the practice type. Try again.', 'تعذّر حفظ نوع العيادة. حاول مرة أخرى.')}
+                  </Alert>
+                )}
+                {isDentist && (
+                  <Box>
+                    <Button
+                      component={Link}
+                      href={`/dental/procedures?lang=${isArabic ? 'ar' : 'en'}`}
+                      startIcon={<DentalToothIcon />}
+                      variant="outlined"
+                    >
+                      {label('Procedures & pricing', 'الإجراءات والأسعار')}
+                    </Button>
+                  </Box>
+                )}
+              </Stack>
+            </Paper>
             <Paper sx={{ p: 2, borderRadius: 3 }}>
               <Stack spacing={1}>
                 <Stack direction={isArabic ? 'row-reverse' : 'row'} alignItems="center" spacing={1}>

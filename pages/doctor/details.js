@@ -21,6 +21,7 @@ import Autocomplete from '@mui/material/Autocomplete';
 
 import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/providers/AuthProvider';
+import { isDentistProfile } from '@/lib/dental';
 import { db } from '@/lib/firebase';
 import {
   doc,
@@ -56,7 +57,7 @@ const makeClinicId = () => `clinic_${Date.now()}_${Math.random().toString(36).sl
 
 export default function DoctorDetailsPage() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, updateProfile } = useAuth();
 
   // Force Arabic-only UI
   const isArabic = true;
@@ -157,7 +158,7 @@ export default function DoctorDetailsPage() {
         followUpPrice: d.followUpPrice ?? d.followupPrice ?? '', // back-compat
         phone: d.phone || '',
         specialtyAr: d.specialty_ar || d.specialtyAr || '',
-        isDentist: d.isDentist === true || d.practiceType === 'dental', // NEW
+        isDentist: isDentistProfile(d),
       }));
 
       setImages(Array.isArray(d.profileImages) ? d.profileImages.filter(Boolean) : []);
@@ -481,6 +482,7 @@ export default function DoctorDetailsPage() {
       };
 
       await setDoc(doc(db, 'doctors', user.uid), payload, { merge: true });
+      updateProfile({ isDentist: payload.isDentist, practiceType: payload.practiceType });
       openSnack('تم الحفظ', 'success');
       router.replace('/doctor/profile?lang=ar');
     } catch (e) {

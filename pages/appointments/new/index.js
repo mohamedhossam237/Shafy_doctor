@@ -29,6 +29,8 @@ import Protected from "@/components/Protected";
 import AppLayout from "@/components/AppLayout";
 import { useAuth } from "@/providers/AuthProvider";
 
+import { doctorProcedures, isDentistProfile, allTeeth } from "@/lib/dental";
+import { useDentalRecords } from "@/lib/dentalRecords";
 import { db } from "@/lib/firebase";
 import {
   collection,
@@ -180,7 +182,33 @@ export default function NewAppointmentPage() {
   const [appointmentType, setAppointmentType] = React.useState("checkup"); // checkup | followup
   const [additionalFees, setAdditionalFees] = React.useState("");
   const [extraServiceName, setExtraServiceName] = React.useState(""); // Service name/reason (mandatory if fees > 0)
-  const [totalAmount, setTotalAmount] = React.useState(0);
+  const dentist = isDentistProfile(doctor);
+  const procedures = React.useMemo(() => dentist ? doctorProcedures(doctor) : [], [dentist, doctor]);
+  const [procedureKey, setProcedureKey] = React.useState("");
+  const [tooth, setTooth] = React.useState("");
+  const [sessionNumber, setSessionNumber] = React.useState(1);
+  const [planId, setPlanId] = React.useState("");
+  const { rows, loading: plansLoading, error: planError } = useDentalRecords({ doctorUid: dentist && selectedPatient && !addNewPatient ? user?.uid : null, patientId: selectedPatient?.id });
+  const plans = rows.filter(row => row.patientID === selectedPatient?.id && row.kind === "plans" && ["accepted", "in progress", "proposed"].includes(row.status));
+  const plan = !addNewPatient && plans.find(row => row.id === planId);
+  const procedure = procedures.find(item => item.key === procedureKey);
+  const basePrice = procedure ? (sessionNumber > 1 ? 0 : Number(plan?.estimate ?? procedure.price ?? 0)) :
+    Number((appointmentType === "checkup" ? doctor?.checkupPrice : doctor?.followUpPrice) || 0);
+  const totalAmount = basePrice + Number(additionalFees || 0);
+  React.useEffect(() => {
+    if (!dentist || !user?.uid || !router.query.patientId) return;
+    let active = true;
+    getDoc(doc(db, "patients", String(router.query.patientId))).then(snapshot => {
+      if (!active || !snapshot.exists() || snapshot.data().registeredBy !== user.uid) return;
+      setSelectedPatient({ ...snapshot.data(), id: snapshot.id });
+      const chosen = procedures.find(item => item.key === router.query.procedureKey);
+      setProcedureKey(chosen?.key || "");
+      setTooth(allTeeth.includes(router.query.tooth) ? router.query.tooth : "");
+      setSessionNumber(Math.max(1, Math.min(Number(chosen?.sessions) || 1, parseInt(router.query.sessionNumber, 10) || 1)));
+      setPlanId(String(router.query.planItemId || ""));
+    }).catch(() => { if (active) setError(isArabic ? "تعذر تحميل المريض" : "Could not load patient"); });
+    return () => { active = false; };
+  }, [dentist, procedures, router.query, user?.uid, isArabic]);
 
   /* available slots */
   const [availableSlots, setAvailableSlots] = React.useState([]);
@@ -207,7 +235,6 @@ export default function NewAppointmentPage() {
         if (d.clinics?.length === 1) setSelectedClinicId(d.clinics[0].id);
         setHours(normalizeHoursFromAny(d));
         setSlotMinutes(deriveDurationMinutes(d));
-        setTotalAmount(Number(d.checkupPrice || 0));
       } catch (err) {
         console.error(err);
       }
@@ -263,23 +290,15 @@ export default function NewAppointmentPage() {
     })();
   }, [doctor, dateStr, hours, user?.uid, slotMinutes]);
 
-  /* ---- Update total ---- */
-  React.useEffect(() => {
-    let base = 0;
-    if (appointmentType === "checkup") {
-      base = Number(doctor?.checkupPrice || 0);
-    } else {
-      base = Number(doctor?.followUpPrice || 0);
-    }
-    const extra = Number(additionalFees || 0);
-    setTotalAmount(base + extra);
-  }, [doctor?.checkupPrice, doctor?.followUpPrice, additionalFees, appointmentType]);
-
   /* ---- Submit ---- */
   async function handleSubmit(e) {
     e.preventDefault();
     if (!user?.uid) return;
 
+    if (dentist && planId && (!plan || !procedure)) {
+      setError(isArabic ? "راجع بند خطة العلاج واختر الإجراء قبل الحجز" : "Review the treatment plan item and select a procedure before booking");
+      return;
+    }
     let patientId = selectedPatient?.id;
     let patientName = selectedPatient?.name || "";
     let patientPhone = selectedPatient?.phone || "";
@@ -412,7 +431,8 @@ export default function NewAppointmentPage() {
         doctorId: user.uid,
         doctorName_ar: doctor?.name_ar || "",
         doctorName_en: doctor?.name_en || "",
-        doctorPrice: appointmentType === "checkup" ? (doctor?.checkupPrice || 0) : (doctor?.followUpPrice || 0),
+        doctorPrice: basePrice,
+        ...(procedure && { doctorUID: user.uid, bookingType: appointmentType, type: appointmentType, procedure: procedure.label, procedureKey, procedureDuration: procedure.duration || null, tooth, sessionNumber, sessionsTotal: procedure.sessions || 1, planItemId: plan?.id || null, totalCost: totalAmount }),
         appointmentType,
         additionalFees: feesAmount, // Keep for backward compatibility
         extraFees: extraFeesData, // Save as extra services array
@@ -425,7 +445,7 @@ export default function NewAppointmentPage() {
         patientPhone,
         familyRelation: addNewPatient ? newPatientRelation : (selectedPatient?.familyRelation || 'himself'),
         patientId, // Added for new data schema
-        note: note.trim(),
+        note: note.trim() || (procedure ? [procedure.label, tooth].filter(Boolean).join(" • ") : ""),
         status: "confirmed",
         source: 'Doctor_app', // Tag to identify bookings from doctor app
         fromDoctorApp: true, // Boolean flag for easy filtering
@@ -439,6 +459,7 @@ export default function NewAppointmentPage() {
       setNewPatientRelation("himself");
       setNewPatientLinkedTo(null);
       setShowRelationPicker(false);
+      setProcedureKey(""); setPlanId(""); setTooth(""); setSessionNumber(1);
       setSelectedPatient(null);
       setAdditionalFees("");
       setExtraServiceName("");
@@ -476,7 +497,7 @@ export default function NewAppointmentPage() {
                     control={
                       <Checkbox
                         checked={addNewPatient}
-                        onChange={(e) => setAddNewPatient(e.target.checked)}
+                        onChange={(e) => { setAddNewPatient(e.target.checked); setPlanId(""); setTooth(""); setSessionNumber(1); }}
                       />
                     }
                     label={isArabic ? "إضافة مريض جديد" : "Add new patient"}
@@ -500,7 +521,7 @@ export default function NewAppointmentPage() {
                       }}
                       isOptionEqualToValue={(a, b) => a?.id === b?.id}
                       value={selectedPatient}
-                      onChange={(_, v) => setSelectedPatient(v)}
+                      onChange={(_, v) => { setSelectedPatient(v); setPlanId(""); setTooth(""); setSessionNumber(1); }}
                       renderInput={(params) => (
                         <TextField
                           {...params}
@@ -577,6 +598,26 @@ export default function NewAppointmentPage() {
 
                   <Divider />
 
+                  {dentist && <>
+                    {planError && <Alert severity="warning">{isArabic ? "تعذر تحميل خطة العلاج" : "Could not load treatment plans"}</Alert>}
+                    {!addNewPatient && (plans.length > 0 || planId) && <TextField select label={isArabic ? "خطة العلاج" : "Treatment plan item"} value={plan?.id || (planId ? "unavailable" : "")} onChange={e => {
+                      const item = plans.find(row => row.id === e.target.value);
+                      setPlanId(item?.id || ""); setTooth(item?.tooth || ""); setSessionNumber(1);
+                      setProcedureKey(procedures.find(p => p.key === item?.procedureKey || p.label === item?.procedure)?.key || "");
+                    }}>{planId && !plan && <MenuItem disabled value="unavailable">{isArabic ? "البند غير متاح" : "Plan item unavailable"}</MenuItem>}<MenuItem value="">—</MenuItem>{plans.map(item => <MenuItem key={item.id} value={item.id}>{item.procedure} {item.tooth}</MenuItem>)}</TextField>}
+                    <TextField select label={isArabic ? "الإجراء" : "Procedure"} value={procedureKey} onChange={e => { setProcedureKey(e.target.value); setSessionNumber(1); if (procedure) setPlanId(""); }}>
+                      <MenuItem value="">—</MenuItem>{procedures.map(p => <MenuItem key={p.key} value={p.key}>{p.label}</MenuItem>)}
+                    </TextField>
+                    {procedure && <>
+                      <TextField select label={isArabic ? "السن" : "FDI tooth"} value={tooth} onChange={e => { setTooth(e.target.value); setPlanId(""); }}>
+                        <MenuItem value="">—</MenuItem>{allTeeth.map(t => <MenuItem key={t} value={t}>{t}</MenuItem>)}
+                      </TextField>
+                      <TextField select label={isArabic ? "الجلسة" : "Session"} value={sessionNumber} onChange={e => setSessionNumber(Number(e.target.value))}>
+                        {Array.from({length: procedure.sessions || 1}, (_, i) => <MenuItem key={i} value={i + 1}>{i + 1} / {procedure.sessions || 1}</MenuItem>)}
+                      </TextField>
+                      <Typography>{procedure.duration} {isArabic ? "دقيقة" : "minutes"}</Typography>
+                    </>}
+                  </>}
                   {/* Appointment Type Selection */}
                   <Stack direction="row" spacing={2} alignItems="center">
                     <Typography variant="subtitle2" sx={{ minWidth: 80 }}>
@@ -717,7 +758,7 @@ export default function NewAppointmentPage() {
                     <Button
                       type="submit"
                       variant="contained"
-                      disabled={submitting}
+                      disabled={submitting || Boolean(planId && plansLoading)}
                       sx={{ backgroundColor: "#5D4042", "&:hover": { backgroundColor: "#7b5557" } }}
                     >
                       {submitting

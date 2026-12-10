@@ -48,7 +48,7 @@ import {
   getDoc,
 } from 'firebase/firestore';
 import { updateDoc } from '@/lib/offlineFirestore';
-import { getAppointmentTypeInfo, getTodayEgyptDate } from '@/lib/appointmentUtils';
+import { dentalBookingLabel, getAppointmentTypeInfo, getTodayEgyptDate } from '@/lib/appointmentUtils';
 import { subscribeDayAppointments, queueOf, QUEUE_INFO, isPaid, minutesSince, toYMD } from '@/lib/clinic/queue';
 import { toDayKey } from '@/lib/dates';
 import globalCache, { readSessionCache, writeSessionCache } from '@/lib/cache';
@@ -467,7 +467,7 @@ function AppointmentCard({ appt, isArabic, onConfirm, confirming, detailHref, cl
             return (
               <Chip
                 size="small"
-                label={typeInfo.label}
+                label={dentalBookingLabel(appt, isArabic) || typeInfo.label}
                 sx={{
                   borderRadius: 2.5,
                   height: 28,

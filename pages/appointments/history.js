@@ -52,7 +52,7 @@ import {
   or,
 } from 'firebase/firestore';
 import { updateDoc } from '@/lib/offlineFirestore';
-import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
+import { dentalBookingLabel, getAppointmentTypeInfo } from '@/lib/appointmentUtils';
 import globalCache from '@/lib/cache';
 
 /* ---------------- utils (unify date/time across shapes) ---------------- */
@@ -292,7 +292,7 @@ function RowCard({ appt, isArabic, locale, clinicLabel }) {
               return (
                 <Chip
                   size="small"
-                  label={typeInfo.label}
+                  label={dentalBookingLabel(appt, isArabic) || typeInfo.label}
                   sx={{
                     borderRadius: 2.5,
                     height: 28,

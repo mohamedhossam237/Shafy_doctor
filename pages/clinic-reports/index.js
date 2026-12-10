@@ -21,6 +21,7 @@ import {
   ToggleButton,
   Switch,
   Chip,
+  LinearProgress,
   Avatar,
   useTheme,
   alpha,
@@ -53,6 +54,7 @@ import {
 } from 'firebase/firestore';
 import { updateDoc } from '@/lib/offlineFirestore';
 import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
+import { dentalAppointmentAmount, revenueByDentalProcedure } from '@/lib/dental';
 
 import {
   BarChart,
@@ -222,7 +224,7 @@ function StatTile({ icon, title, value, isArabic, color = 'primary', delay = 0, 
 
 export default function ClinicReportsPage() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, isDentist } = useAuth();
   const theme = useTheme();
 
   const isArabic = React.useMemo(() => {
@@ -504,6 +506,11 @@ export default function ClinicReportsPage() {
   }, []);
 
   const feeOf = React.useCallback((a) => {
+    if (isDentist && a.procedure) {
+      if (a._status !== 'completed' && a._status !== 'confirmed') return 0;
+      const dentalFee = dentalAppointmentAmount(a);
+      if (dentalFee !== null) return dentalFee;
+    }
     const b = a.billing || a.bill || {};
     const n = tryNum(
       a.fee, a.price, a.amount, a.visitFee, a.checkupFee,
@@ -515,7 +522,14 @@ export default function ClinicReportsPage() {
     const isFollowUp = typeInfo.color === 'secondary';
     // Count revenue for both completed and confirmed appointments
     return (a._status === 'completed' || a._status === 'confirmed') ? Number((isFollowUp ? followUpPrice : checkupPrice) || 0) : 0;
-  }, [checkupPrice, followUpPrice, tryNum]);
+  }, [checkupPrice, followUpPrice, isDentist, tryNum]);
+
+  const procedureRevenue = React.useMemo(() => {
+    if (!isDentist) return [];
+    const { start, end } = getRangeBounds(finRange);
+    const procedures = allAppts.filter((a) => a.procedure && inRange(a._dt, start, end) && ['completed', 'confirmed'].includes(a._status));
+    return revenueByDentalProcedure(procedures, feeOf);
+  }, [allAppts, finRange, feeOf, isDentist]);
 
   // Chart Data & Revenue Calculation
   const chartData = React.useMemo(() => {
@@ -1265,6 +1279,22 @@ export default function ClinicReportsPage() {
                       </Typography>
                     </Paper>
 
+                    {procedureRevenue.length > 0 && (
+                      <Paper variant="outlined" sx={{ p: 2.5, mb: 3, borderRadius: 3 }}>
+                        <Stack spacing={1.5}>
+                          <Typography variant="h6" fontWeight={800}>{isArabic ? 'الإيراد حسب الإجراء' : 'Revenue by procedure'}</Typography>
+                          {procedureRevenue.map(([name, { count, total }]) => (
+                            <Stack key={name} spacing={0.5}>
+                              <Stack direction="row" gap={2} justifyContent="space-between">
+                                <Typography fontWeight={700}>{name} · {count}</Typography>
+                                <Typography>{total.toLocaleString()} {isArabic ? 'ج.م' : 'EGP'}</Typography>
+                              </Stack>
+                              <LinearProgress variant="determinate" value={total / (procedureRevenue[0][1].total || 1) * 100} aria-label={name} />
+                            </Stack>
+                          ))}
+                        </Stack>
+                      </Paper>
+                    )}
                     <NetAfterExpensesCard
                       doctorUid={user?.uid}
                       appointments={allAppts}

@@ -38,6 +38,7 @@ import ArrowOutwardRoundedIcon from '@mui/icons-material/ArrowOutwardRounded';
 
 import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/providers/AuthProvider';
+import DentalDashboard from '@/components/dental/DentalDashboard';
 import { db } from '@/lib/firebase';
 import {
   collection,
@@ -359,7 +360,7 @@ const WeeklyActivityCard = React.memo(function WeeklyActivityCard({ data, isArab
 
 export default function DashboardIndexPage() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, doctorUid, isDentist } = useAuth();
   const isArabic = React.useMemo(() => {
     const q = router?.query || {};
     if (q.lang) return String(q.lang).toLowerCase().startsWith('ar');
@@ -1189,7 +1190,7 @@ export default function DashboardIndexPage() {
             icon={<PeopleAltRoundedIcon sx={{ fontSize: 22 }} />}
             accent="#059669"
             softBg="#ecfdf5"
-            href="/patients"
+            href={isDentist ? '/dental/cases' : '/patients'}
             withLang={withLang}
             delay={0.1}
           />
@@ -1222,6 +1223,7 @@ export default function DashboardIndexPage() {
         {/* ============================================================
             2b. LIVE CLINIC: WAITING ROOM + FOLLOW-UP RESULTS
            ============================================================ */}
+        {isDentist && <DentalDashboard doctorUid={doctorUid} appointments={liveToday} isArabic={isArabic} />}
         <div className="shafy-workspace-grid">
           <QueueBoard
             appointments={liveToday}

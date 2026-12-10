@@ -34,7 +34,7 @@ import AppLayout from '@/components/AppLayout';
 import { db } from '@/lib/firebase';
 import { addDoc, updateDoc } from '@/lib/offlineFirestore';
 import { useAuth } from '@/providers/AuthProvider';
-import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
+import { dentalBookingLabel, getAppointmentTypeInfo } from '@/lib/appointmentUtils';
 import {
   setQueueStatus, callNextPatient, subscribeDayAppointments, partitionQueue, minutesSince, isPaid,
   format12h, nameWithRelation, toYMD,
@@ -46,6 +46,11 @@ import DictationButton from '@/components/clinic/DictationButton';
 import QuickRequests from '@/components/clinic/QuickRequests';
 import { EgyptianDrugHelperStrip, EgyptianDrugAlternativesDialog } from '@/components/ai/EgyptianDrugHelper';
 import LabTrendAnalyzer from '@/components/ai/LabTrendAnalyzer';
+import { dentalNotePrompt } from '@/components/dental/visitPrompts';
+import DentalVisitPanel from '@/components/dental/DentalVisitPanel';
+import DentalCalculatorsDialog from '@/components/dental/DentalCalculatorsDialog';
+import { isDentistProfile, dentalAlerts, NOTE_TEMPLATES, RX_PRESETS } from '@/lib/dental';
+import { useDentalRecords } from '@/lib/dentalRecords';
 import ClinicalCalculatorsDialog from '@/components/ai/ClinicalCalculatorsDialog';
 import { checkMedicationSafetyWeb } from '@/lib/proactiveAI';
 import { fetchPatientLabHistory, findLatestCreatinine } from '@/lib/labTrends';
@@ -113,12 +118,14 @@ export default function VisitPage() {
   const [patient, setPatient] = React.useState(null);
   const [doctor, setDoctor] = React.useState(null);
   const [history, setHistory] = React.useState([]);
+  const dentist = isDentistProfile(doctor) && !!uid && appt?.id === appointmentId && [appt?.doctorId, appt?.doctorUID, appt?.doctorUid].includes(uid);
   const [reports, setReports] = React.useState([]);
   const [, tick] = React.useState(0);
 
   const [vitals, setVitals] = React.useState({ bp: '', hr: '', temp: '', spo2: '', weight: '' });
   const vitalsLoaded = React.useRef(false);
 
+  const [noteTemplate, setNoteTemplate] = React.useState(null);
   const [form, setForm] = React.useState({ complaint: '', findings: '', diagnosis: '', plan: '' });
   const [meds, setMeds] = React.useState([{ ...EMPTY_MED }]);
   const [tests, setTests] = React.useState('');
@@ -158,6 +165,7 @@ export default function VisitPage() {
     if (!appointmentId) return undefined;
     // A new patient: reset the per-visit state.
     vitalsLoaded.current = false;
+    setNoteTemplate(null);
     setForm({ complaint: '', findings: '', diagnosis: '', plan: '' });
     setMeds([{ ...EMPTY_MED }]);
     setTests(''); setTranscript(''); setSavedReportId(null); setDirty(false); setRxUrl(null);
@@ -176,6 +184,9 @@ export default function VisitPage() {
   }, [uid]);
 
   const patientId = appt?.patientId || appt?.patientUid || appt?.patientID || null;
+  const dental = useDentalRecords({doctorUid: dentist ? uid : null, patientId});
+  const performed = dental.rows.filter(row => row.kind === 'performed' && row.appointmentId === appointmentId);
+  const procedureSummary = performed.map(row => [row.procedure, row.tooth].filter(Boolean).join(' · ')).join('، ');
 
   React.useEffect(() => {
     if (!patientId || !uid) { setLatestCreatinine(null); return; }
@@ -298,11 +309,12 @@ export default function VisitPage() {
     if (listText(patient.medications)) out.push({ t: `${t('أدوية حالية', 'Current medications')}: ${listText(patient.medications)}`, c: '#2563eb' });
     if (patient.isPregnant) out.push({ t: t('حامل', 'Pregnant'), c: '#db2777' });
     if (patient.isDiabetic) out.push({ t: t('سكري', 'Diabetic'), c: '#d97706' });
+    if (dentist) out.push(...dentalAlerts(patient));
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [patient, isArabic]);
+  }, [patient, isArabic, dentist]);
 
-  const hasReport = !!(form.complaint || form.findings || form.diagnosis || form.plan || meds.some((m) => m.name.trim()) || tests.trim());
+  const hasReport = !!(procedureSummary || form.complaint || form.findings || form.diagnosis || form.plan || meds.some((m) => m.name.trim()) || tests.trim());
 
   const patientContext = () => {
     const p = patient || {};
@@ -386,11 +398,11 @@ export default function VisitPage() {
         if (vitals.weight !== String(p.weight || '')) changed.weight = vitals.weight;
         if (Object.keys(changed).length) await updateDoc(doc(db, 'patients', patientId), { ...changed, updatedAt: serverTimestamp() });
       }
-      if (hasReport && dirty) {
+      if ((hasReport || savedReportId) && dirty) {
         const now = new Date();
         const reportData = {
           titleAr: 'تقرير كشف', titleEn: 'Visit Report', type: 'clinical',
-          chiefComplaint: form.complaint, findings: form.findings, diagnosis: form.diagnosis, procedures: form.plan,
+          chiefComplaint: form.complaint, findings: form.findings, diagnosis: form.diagnosis, procedures: [form.plan, procedureSummary].filter(Boolean).join('\n'),
           vitalsBP: vitals.bp, vitalsHR: vitals.hr, vitalsTemp: vitals.temp, vitalsSpO2: vitals.spo2,
           patientID: patientId || '', patientId: patientId || '', patientName: appt?.patientName || '',
           appointmentId,
@@ -412,7 +424,7 @@ export default function VisitPage() {
           setSavedReportId(ref?.id || null);
         }
         await updateDoc(doc(db, 'appointments', appt.id), {
-          doctorNote: [form.diagnosis, form.plan].filter(Boolean).join('\n'),
+          doctorNote: [form.diagnosis, form.plan, procedureSummary].filter(Boolean).join('\n'),
           updatedAt: serverTimestamp(),
         });
         setDirty(false);
@@ -542,7 +554,7 @@ export default function VisitPage() {
           </Stack>
           <Typography variant="h4" fontWeight={900} noWrap>{nameWithRelation(appt, isArabic)}</Typography>
           <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1} sx={{ mt: 1 }}>
-            <Chip size="small" label={typeInfo.label} sx={{ bgcolor: '#fff', color: '#1e3a8a', fontWeight: 900 }} />
+            <Chip size="small" label={dentalBookingLabel(appt, isArabic) || typeInfo.label} sx={{ bgcolor: '#fff', color: '#1e3a8a', fontWeight: 900 }} />
             {isPaid(appt) ? <Chip size="small" label={t('مدفوع', 'Paid')} sx={{ bgcolor: '#d1fae5', color: '#059669', fontWeight: 900 }} /> : null}
             {p.age ? <Typography variant="body2" fontWeight={700}>{p.age} {t('سنة', 'yrs')}</Typography> : null}
             {p.gender ? <Typography variant="body2" fontWeight={700}>{p.gender === 'male' ? t('ذكر', 'Male') : t('أنثى', 'Female')}</Typography> : null}
@@ -628,7 +640,7 @@ export default function VisitPage() {
 
             {patientId ? <AttachmentsGallery patientId={patientId} appointmentId={appt.id} isArabic={isArabic} /> : null}
 
-            {patientId ? (
+            {patientId && !dentist ? (
               showLabTrend ? (
                 <LabTrendAnalyzer
                   patientId={patientId}
@@ -668,6 +680,23 @@ export default function VisitPage() {
 
           {/* Right: what the doctor writes */}
           <Stack spacing={2.5}>
+            {dentist && dental.error && <Typography color="error">{t('تعذر تحميل سجل الأسنان','Could not load dental records')}</Typography>}
+            {dentist && patient?.id === patientId && !dental.loading && !dental.error && <DentalVisitPanel key={appointmentId} doctor={doctor} doctorUid={uid} patient={patient} patientId={patientId} appointment={appt} rows={dental.rows} onProceduresChange={() => setDirty(true)} isArabic={isArabic}/>}
+            {dentist && <Card title={t('قوالب تقارير الأسنان','Dental note templates')}>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                {t('اختار قالب يملأ التقرير كامل، والتلميحات تحت كل خانة توضح المطلوب.','Pick a template to fill the report, and the hint under each field shows what to record.')}
+              </Typography>
+              <Stack direction="row" flexWrap="wrap" gap={1}>
+                {NOTE_TEMPLATES.map(template => <Button key={template.key} size="small" variant={noteTemplate?.key === template.key ? 'contained' : 'outlined'} onClick={() => {
+                  const written = Object.values(form).some(value => String(value || '').trim());
+                  if (written && !window.confirm(t('هيتم استبدال اللي مكتوب في التقرير. تكمل؟','This replaces the text already written in the report. Continue?'))) return;
+                  setForm({ complaint: template.complaint, findings: template.findings, diagnosis: template.diagnosis, plan: template.plan });
+                  setNoteTemplate(template);
+                  setDirty(true);
+                }}>{template.label}</Button>)}
+              </Stack>
+              {procedureSummary && <Typography variant="body2" sx={{ mt: 1, fontWeight: 700 }}>{procedureSummary}</Typography>}
+            </Card>}
             <Card icon={<MonitorHeartIcon sx={{ color: '#10b981' }} />} title={t('العلامات الحيوية', 'Vitals')}>
               <Stack direction="row" justifyContent="flex-end" sx={{ mb: 1.5, mt: -0.5 }}>
                 <Button
@@ -684,7 +713,7 @@ export default function VisitPage() {
                     color: '#1d4ed8',
                   }}
                 >
-                  {t('حاسبات طبية (CHA₂DS₂ / eGFR / BMI)', 'Clinical Calculators')}
+                  {dentist ? t('حاسبات الأسنان','Dental calculators') : t('حاسبات طبية (CHA₂DS₂ / eGFR / BMI)', 'Clinical Calculators')}
                 </Button>
               </Stack>
               <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 1.2 }}>
@@ -732,7 +761,7 @@ export default function VisitPage() {
                   ['complaint', t('الشكوى', 'Complaint')], ['findings', t('الكشف', 'Examination')],
                   ['diagnosis', t('التشخيص', 'Diagnosis')], ['plan', t('التعليمات والخطة', 'Instructions & plan')],
                 ].map(([k, lbl]) => (
-                  <TextField key={k} label={lbl} value={form[k]} onChange={(e) => setF(k, e.target.value)} multiline minRows={2} fullWidth sx={fieldSx} />
+                  <TextField key={k} label={lbl} helperText={dentist && noteTemplate ? dentalNotePrompt(noteTemplate.key,k,isArabic) : undefined} value={form[k]} onChange={(e) => setF(k, e.target.value)} multiline minRows={2} fullWidth sx={fieldSx} />
                 ))}
               </Stack>
 
@@ -740,6 +769,17 @@ export default function VisitPage() {
                 <MedicationIcon sx={{ color: '#16a34a' }} fontSize="small" />
                 <Typography fontWeight={900}>{t('الأدوية', 'Medications')}</Typography>
               </Stack>
+              {dentist && <Stack direction="row" flexWrap="wrap" gap={1}>
+                {RX_PRESETS.map(preset => <Button size="small" key={preset.key} variant="outlined" color="success" sx={{ fontWeight: 800 }} onClick={() => {
+                  if (meds.some(m => m.name.trim()) && !window.confirm(t('هيتم استبدال الأدوية المكتوبة. تكمل؟','This replaces the medications already added. Continue?'))) return;
+                  setMeds(preset.meds.map(med => ({ ...EMPTY_MED, ...med })));
+                  setSendRx(false); setDirty(true);
+                }}>{preset.label}</Button>)}
+                {['Ibuprofen','Paracetamol'].map(name => <Button size="small" key={name} disabled={meds.some(m=>m.name === name)} onClick={()=>{
+                  setMeds(prev=>[...prev.filter(m=>m.name.trim()),{...EMPTY_MED,name}]);
+                  setSendRx(false); setDirty(true);
+                }}>{name}</Button>)}
+              </Stack>}
               <Stack spacing={1.2}>
                 {meds.map((m, i) => (
                   <Box key={i} sx={{ bgcolor: '#f8fafc', borderRadius: 3, p: 1.2 }}>
@@ -930,8 +970,9 @@ export default function VisitPage() {
         </DialogActions>
       </Dialog>
 
+      {dentist && <DentalCalculatorsDialog key={appointmentId} open={calcOpen} onClose={()=>setCalcOpen(false)} weight={vitals.weight || patient?.weight} isArabic={isArabic} onInsertToReport={handleInsertCalcScore}/>}
       <ClinicalCalculatorsDialog
-        open={calcOpen}
+        open={calcOpen && !dentist}
         onClose={() => setCalcOpen(false)}
         patient={patient || {}}
         vitals={vitals}
