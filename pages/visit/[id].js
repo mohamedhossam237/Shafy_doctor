@@ -52,6 +52,7 @@ import DentalCalculatorsDialog from '@/components/dental/DentalCalculatorsDialog
 import { isDentistProfile, dentalAlerts } from '@/lib/dental';
 import DentalNoteTemplates from '@/components/dental/DentalNoteTemplates';
 import DentalRxPresets from '@/components/dental/DentalRxPresets';
+import StepFlow from '@/components/ui/StepFlow';
 import { useDentalRecords } from '@/lib/dentalRecords';
 import ClinicalCalculatorsDialog from '@/components/ai/ClinicalCalculatorsDialog';
 import { checkMedicationSafetyWeb } from '@/lib/proactiveAI';
@@ -87,9 +88,10 @@ const prescriptionText = (r, isAr) => {
   return lines.join('\n');
 };
 
-function Card({ icon, title, children, sx }) {
+function Card({ icon, title, children, sx, hidden = false, id }) {
+  if (hidden) return null;
   return (
-    <Paper elevation={0} sx={{ p: 2.5, borderRadius: 4, border: '1px solid', borderColor: 'divider', ...sx }}>
+    <Paper id={id} elevation={0} sx={{ p: 2.5, borderRadius: 4, border: '1px solid', borderColor: 'divider', ...sx }}>
       {title ? (
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
           {icon}
@@ -129,6 +131,21 @@ export default function VisitPage() {
 
   const [noteTemplate, setNoteTemplate] = React.useState(null);
   const [form, setForm] = React.useState({ complaint: '', findings: '', diagnosis: '', plan: '' });
+  const [step, setStep] = React.useState(0);
+  const [advancedOpen, setAdvancedOpen] = React.useState(false);
+  const visitSteps = dentist
+    ? [
+        { key: 'report', label: t('التقرير', 'Report') },
+        { key: 'dental', label: t('الأسنان', 'Dental') },
+        { key: 'vitals', label: t('العلامات', 'Vitals') },
+        { key: 'follow', label: t('المتابعة', 'Follow-up') },
+      ]
+    : [
+        { key: 'report', label: t('التقرير', 'Report') },
+        { key: 'vitals', label: t('العلامات', 'Vitals') },
+        { key: 'follow', label: t('المتابعة', 'Follow-up') },
+      ];
+  const activeStep = visitSteps[Math.min(step, visitSteps.length - 1)]?.key || 'report';
   const [meds, setMeds] = React.useState([{ ...EMPTY_MED }]);
   const [tests, setTests] = React.useState('');
   const [transcript, setTranscript] = React.useState('');
@@ -640,9 +657,19 @@ export default function VisitPage() {
               </Button>
             </Card>
 
-            {patientId ? <AttachmentsGallery patientId={patientId} appointmentId={appt.id} isArabic={isArabic} /> : null}
+            <Button
+              variant="text"
+              onClick={() => setAdvancedOpen((open) => !open)}
+              sx={{ alignSelf: 'start', fontWeight: 800, textTransform: 'none', color: 'text.secondary' }}
+            >
+              {advancedOpen
+                ? t('إخفاء الأدوات الإضافية', 'Hide extra tools')
+                : t('＋ أدوات إضافية (مرفقات، تحاليل، طلبات)', '+ Extra tools (attachments, labs, requests)')}
+            </Button>
 
-            {patientId && !dentist ? (
+            {advancedOpen && patientId ? <AttachmentsGallery patientId={patientId} appointmentId={appt.id} isArabic={isArabic} /> : null}
+
+            {advancedOpen && patientId && !dentist ? (
               showLabTrend ? (
                 <LabTrendAnalyzer
                   patientId={patientId}
@@ -675,16 +702,23 @@ export default function VisitPage() {
               )
             ) : null}
 
-            <Card title={t('اطلب من المساعد', 'Ask the assistant')}>
+            {advancedOpen && <Card title={t('اطلب من المساعد', 'Ask the assistant')}>
               <QuickRequests doctorUid={uid} currentUid={uid} patient={appt} isArabic={isArabic} />
-            </Card>
+            </Card>}
           </Stack>
 
-          {/* Right: what the doctor writes */}
+          {/* Right: what the doctor writes, one step at a time */}
           <Stack spacing={2.5}>
-            {dentist && dental.error && <Typography color="error">{t('تعذر تحميل سجل الأسنان','Could not load dental records')}</Typography>}
-            {dentist && patient?.id === patientId && !dental.loading && !dental.error && <DentalVisitPanel key={appointmentId} doctor={doctor} doctorUid={uid} patient={patient} patientId={patientId} appointment={appt} rows={dental.rows} onProceduresChange={() => setDirty(true)} isArabic={isArabic}/>}
-            {dentist && <Card title={t('قوالب تقارير الأسنان','Dental note templates')}>
+            <StepFlow
+              steps={visitSteps}
+              value={Math.min(step, visitSteps.length - 1)}
+              onChange={setStep}
+              isArabic={isArabic}
+              sticky={false}
+            />
+            {dentist && activeStep === 'dental' && dental.error && <Typography color="error">{t('تعذر تحميل سجل الأسنان','Could not load dental records')}</Typography>}
+            {dentist && activeStep === 'dental' && patient?.id === patientId && !dental.loading && !dental.error && <DentalVisitPanel key={appointmentId} doctor={doctor} doctorUid={uid} patient={patient} patientId={patientId} appointment={appt} rows={dental.rows} onProceduresChange={() => setDirty(true)} isArabic={isArabic}/>}
+            {dentist && <Card hidden={activeStep !== 'dental'} title={t('قوالب تقارير الأسنان','Dental note templates')}>
               <DentalNoteTemplates
                 isArabic={isArabic}
                 activeKey={noteTemplate?.key}
@@ -698,7 +732,7 @@ export default function VisitPage() {
               />
               {procedureSummary && <Typography variant="body2" sx={{ mt: 1, fontWeight: 700 }}>{procedureSummary}</Typography>}
             </Card>}
-            <Card icon={<MonitorHeartIcon sx={{ color: '#10b981' }} />} title={t('العلامات الحيوية', 'Vitals')}>
+            <Card hidden={activeStep !== 'vitals'} icon={<MonitorHeartIcon sx={{ color: '#10b981' }} />} title={t('العلامات الحيوية', 'Vitals')}>
               <Stack direction="row" justifyContent="flex-end" sx={{ mb: 1.5, mt: -0.5 }}>
                 <Button
                   size="small"
@@ -743,7 +777,7 @@ export default function VisitPage() {
               )}
             </Card>
 
-            <Card icon={<DescriptionIcon sx={{ color: '#7c3aed' }} />} title={t('التقرير والروشتة', 'Report & prescription')}>
+            <Card hidden={activeStep !== 'report'} icon={<DescriptionIcon sx={{ color: '#7c3aed' }} />} title={t('التقرير والروشتة', 'Report & prescription')}>
               <DictationButton onText={onDictated} onError={(m) => notify(m)} isArabic={isArabic} />
               {structuring ? (
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1.5 }}>
@@ -885,7 +919,7 @@ export default function VisitPage() {
               ) : null}
             </Card>
 
-            <Card icon={<EventRepeatIcon sx={{ color: '#2563eb' }} />} title={t('إعادة كشف', 'Follow-up visit')}>
+            <Card hidden={activeStep !== 'follow'} icon={<EventRepeatIcon sx={{ color: '#2563eb' }} />} title={t('إعادة كشف', 'Follow-up visit')}>
               {booked ? (
                 <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ bgcolor: '#ecfdf5', borderRadius: 2, p: 1.5 }}>
                   <Typography fontWeight={900} sx={{ color: '#047857' }}>

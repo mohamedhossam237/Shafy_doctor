@@ -380,27 +380,20 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
               </Stack>
             </Paper>
 
-            {/* WhatsApp Contact Button */}
+            {/* WhatsApp Contact Button (secondary action — the visit CTA is the primary one) */}
             {appt?.patientPhone && (
               <Button
-                fullWidth
-                variant="contained"
+                variant="outlined"
                 startIcon={<WhatsAppIcon />}
                 onClick={handleWhatsAppContact}
                 sx={{
-                  py: 1.5,
+                  py: 1.1,
                   borderRadius: 2,
-                  bgcolor: '#25D366',
+                  color: '#128C7E',
+                  borderColor: '#25D366',
                   fontWeight: 700,
-                  fontSize: '1rem',
                   textTransform: 'none',
-                  boxShadow: '0 4px 12px rgba(37, 211, 102, 0.3)',
-                  '&:hover': {
-                    bgcolor: '#20BA5A',
-                    boxShadow: '0 6px 16px rgba(37, 211, 102, 0.4)',
-                    transform: 'translateY(-2px)',
-                  },
-                  transition: 'all 0.2s ease',
+                  '&:hover': { borderColor: '#20BA5A', bgcolor: 'rgba(37, 211, 102, 0.06)' },
                 }}
               >
                 {t('Contact Patient via WhatsApp', 'التواصل مع المريض عبر واتساب')}
@@ -681,7 +674,7 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
                   {t('Back', 'رجوع')}
                 </Button>
                 <Button
-                  variant="contained"
+                  variant="outlined"
                   startIcon={<ScheduleIcon />}
                   onClick={() => setUpdateOpen(true)}
                   fullWidth
