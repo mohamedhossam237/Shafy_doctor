@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { Alert, Button, Chip, LinearProgress, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Button, Chip, LinearProgress, Stack, Typography } from '@mui/material';
 import DentalToothIcon from '@/components/DentalToothIcon';
+import SectionCard, { EmptyState } from '@/components/ui/SectionCard';
 import { OPEN_STATUSES, todayKey } from '@/lib/dental';
 import { useDentalRecords } from '@/lib/dentalRecords';
 import { isInactiveStatus } from '@/lib/clinic/queue';
@@ -24,33 +25,36 @@ export default function DentalDashboard({ doctorUid, appointments, isArabic }) {
   const recalls = rows.filter((row) => row.kind === 'recalls' && OPEN_STATUSES.recalls.includes(row.status) && row.due && row.due <= today);
 
   return (
-    <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 4 }}>
-      <Stack spacing={1.5}>
-        <Stack direction="row" spacing={1} alignItems="center">
-          <DentalToothIcon color="primary" />
-          <Typography fontWeight={900}>{t('إجراءات النهارده', "Today's procedures")}</Typography>
-        </Stack>
-        <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
-          {[...procedures].sort((a, b) => b[1] - a[1]).map(([name, count]) => <Chip key={name} label={`${name} · ${count}`} color="primary" variant="outlined" />)}
-          {procedures.size === 0 && <Typography color="text.secondary">{t('مفيش إجراءات محجوزة النهارده.', 'No procedures booked today.')}</Typography>}
-        </Stack>
-        {loading && <LinearProgress />}
-        {error && <Alert severity="warning">{t('تعذر تحميل متابعات الأسنان.', 'Could not load dental follow-ups.')}</Alert>}
-        {!loading && !error && (
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-            {[
-              ['labs', t(`${labs.length} حالات معمل مفتوحة`, `${labs.length} open lab cases`), t(`${labsToday} اليوم · ${labsLate} متأخرة`, `${labsToday} due today · ${labsLate} late`)],
-              ['plans', t(`${plans.length} بنود في انتظار الموافقة`, `${plans.length} plan items awaiting approval`), `${proposed.toLocaleString(lang)} ${t('ج.م', 'EGP')}`],
-              ['recalls', t(`${recalls.length} مراجعات مستحقة`, `${recalls.length} recalls due`), t('عرض المراجعات وإرسال تذكير', 'View recalls and send reminders')],
-            ].map(([tab, label, detail]) => (
-              <Button key={tab} component={Link} href={{ pathname: '/dental/cases', query: { tab, lang } }} variant="outlined" sx={{ flex: 1, display: 'block', textAlign: 'start', p: 1.25 }}>
-                <Typography fontWeight={800}>{label}</Typography>
-                <Typography variant="caption" color="text.secondary">{detail}</Typography>
-              </Button>
-            ))}
-          </Stack>
-        )}
+    <SectionCard
+      icon={<DentalToothIcon color="primary" />}
+      title={t('إجراءات النهارده', "Today's procedures")}
+      subtitle={t('ملخص سريع لحالات الأسنان المفتوحة', 'A quick look at the open dental cases')}
+      alert={error ? <Alert severity="warning">{t('تعذر تحميل متابعات الأسنان.', 'Could not load dental follow-ups.')}</Alert> : null}
+    >
+      <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
+        {[...procedures].sort((a, b) => b[1] - a[1]).map(([name, count]) => <Chip key={name} label={`${name} · ${count}`} color="primary" variant="outlined" />)}
       </Stack>
-    </Paper>
+      {procedures.size === 0 && (
+        <EmptyState
+          title={t('مفيش إجراءات محجوزة النهارده.', 'No procedures booked today.')}
+          description={t('أي حجز جديد بيظهر هنا تلقائيًا مع نوع الإجراء.', 'New bookings appear here automatically with their procedure.')}
+        />
+      )}
+      {loading && <LinearProgress />}
+      {!loading && !error && (
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+          {[
+            ['labs', t(`${labs.length} حالات معمل مفتوحة`, `${labs.length} open lab cases`), t(`${labsToday} اليوم · ${labsLate} متأخرة`, `${labsToday} due today · ${labsLate} late`)],
+            ['plans', t(`${plans.length} بنود في انتظار الموافقة`, `${plans.length} plan items awaiting approval`), `${proposed.toLocaleString(lang)} ${t('ج.م', 'EGP')}`],
+            ['recalls', t(`${recalls.length} مراجعات مستحقة`, `${recalls.length} recalls due`), t('عرض المراجعات وإرسال تذكير', 'View recalls and send reminders')],
+          ].map(([tab, label, detail]) => (
+            <Button key={tab} component={Link} href={{ pathname: '/dental/cases', query: { tab, lang } }} variant="outlined" sx={{ flex: 1, display: 'block', textAlign: 'start', p: 1.25, borderRadius: 3 }}>
+              <Typography fontWeight={800}>{label}</Typography>
+              <Typography variant="caption" color="text.secondary">{detail}</Typography>
+            </Button>
+          ))}
+        </Stack>
+      )}
+    </SectionCard>
   );
 }

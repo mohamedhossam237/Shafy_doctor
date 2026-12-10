@@ -858,15 +858,14 @@ export default function DashboardIndexPage() {
             </div>
 
             {/* 4 Quick Executive Action Cards */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-                gap: '12px',
-                width: '100%',
-                marginTop: '4px',
-              }}
-            >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', marginTop: '4px' }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                  gap: '12px',
+                }}
+              >
               {/* Action 1: Add Patient (Elevated White Primary Card) */}
               <button
                 type="button"
@@ -954,89 +953,17 @@ export default function DashboardIndexPage() {
                 </div>
               </Link>
 
-              {/* Action 3: New Medical Report */}
-              <Link
-                href={withLang('/patient-reports/new')}
-                className="shafy-hero-action"
-                style={{
-                  background: 'rgba(255,255,255,0.14)',
-                  border: '1px solid rgba(255,255,255,0.3)',
-                  color: '#ffffff',
-                  textDecoration: 'none',
-                  padding: '13px 16px',
-                  borderRadius: '16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  backdropFilter: 'blur(10px)',
-                }}
-              >
-                <div
-                  style={{
-                    width: '40px',
-                    height: '40px',
-                    borderRadius: '12px',
-                    background: 'rgba(255,255,255,0.18)',
-                    color: '#bae6fd',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <AssessmentRoundedIcon sx={{ fontSize: 21 }} />
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#ffffff' }}>
-                    {isArabic ? 'تقرير طبي جديد' : 'New Medical Report'}
-                  </div>
-                  <div style={{ fontSize: '0.73rem', fontWeight: 700, color: '#dbeafe' }}>
-                    {isArabic ? 'كتابة روشتة أو تقرير' : 'Create clinical report'}
-                  </div>
-                </div>
-              </Link>
-
-              {/* Action 4: Clinic Analytics & Marketing */}
-              <Link
-                href={withLang('/clinic-reports')}
-                className="shafy-hero-action"
-                style={{
-                  background: 'rgba(255,255,255,0.14)',
-                  border: '1px solid rgba(255,255,255,0.3)',
-                  color: '#ffffff',
-                  textDecoration: 'none',
-                  padding: '13px 16px',
-                  borderRadius: '16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  backdropFilter: 'blur(10px)',
-                }}
-              >
-                <div
-                  style={{
-                    width: '40px',
-                    height: '40px',
-                    borderRadius: '12px',
-                    background: 'rgba(255,255,255,0.18)',
-                    color: '#93c5fd',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <AnalyticsRoundedIcon sx={{ fontSize: 21 }} />
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#ffffff' }}>
-                    {isArabic ? 'تقارير وإحصائيات العيادة' : 'Clinic Analytics'}
-                  </div>
-                  <div style={{ fontSize: '0.73rem', fontWeight: 700, color: '#dbeafe' }}>
-                    {isArabic ? 'الأداء المالي والزيارات' : 'Revenue & visit metrics'}
-                  </div>
-                </div>
-              </Link>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                <Link href={withLang('/patient-reports/new')} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '999px', background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.28)', color: '#ffffff', textDecoration: 'none', fontSize: '0.78rem', fontWeight: 800 }}>
+                  <AssessmentRoundedIcon sx={{ fontSize: 16 }} />
+                  <span>{isArabic ? 'تقرير طبي جديد' : 'New report'}</span>
+                </Link>
+                <Link href={withLang('/clinic-reports')} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '999px', background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.28)', color: '#ffffff', textDecoration: 'none', fontSize: '0.78rem', fontWeight: 800 }}>
+                  <AnalyticsRoundedIcon sx={{ fontSize: 16 }} />
+                  <span>{isArabic ? 'إحصائيات العيادة' : 'Clinic analytics'}</span>
+                </Link>
+              </div>
             </div>
           </div>
 

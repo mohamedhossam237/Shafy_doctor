@@ -79,11 +79,20 @@ function File({ patientId, uid, doctor, presentation }) {
     </Stack>
     {error && <Alert severity="error">{error}</Alert>}{notice && <Alert severity="success">{notice}</Alert>}
     {presentation ? <><Dental3DViewer states={states} selected={tooth} focus={tooth} onSelect={select}/>{plan}</> : <>
-      <Tabs value={tab} onChange={(_,v) => changeTab(v)} variant="scrollable" scrollButtons="auto">
-        {DENTAL_TABS.map(t => <Tab key={t.key} value={t.key} label={t.label + (rows.some(r => r.kind === t.key) ? ' (' + rows.filter(r => r.kind === t.key).length + ')' : '')}/>)}
+      <Tabs value={tab === 'periodontal' ? 'chart' : tab} onChange={(_,v) => changeTab(v)} variant="scrollable" scrollButtons="auto">
+        {DENTAL_TABS.filter(t => t.key !== 'periodontal').map(t => <Tab key={t.key} value={t.key} label={t.label + (rows.some(r => r.kind === t.key) ? ' (' + rows.filter(r => r.kind === t.key).length + ')' : '')}/>)}
       </Tabs>
       {['chart','periodontal'].includes(tab) ? <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
-        {tab === 'chart' && <Stack direction="row" gap={1}>{[['quick','سريع'],['2D','2D'],['3D','3D']].map(([id,label]) => <Button key={id} variant={view === id ? 'contained' : 'outlined'} onClick={() => setView(id)}>{label}</Button>)}</Stack>}
+        <Stack direction="row" gap={1} flexWrap="wrap">
+          {[['quick','سريع'],['2D','2D'],['3D','3D'],['perio','اللثة']].map(([id,label]) => {
+            const active = id === 'perio' ? tab === 'periodontal' : tab === 'chart' && view === id;
+            return <Button key={id} variant={active ? 'contained' : 'outlined'} onClick={() => {
+              if (id === 'perio') { changeTab('periodontal'); return; }
+              if (tab !== 'chart') changeTab('chart');
+              setView(id);
+            }}>{label}</Button>;
+          })}
+        </Stack>
         {tab === 'chart' && view === '3D' ? <Dental3DViewer states={states} selected={tooth} onSelect={(n,s) => { if (n !== tooth) select(n); if (n) toggle(s,n !== tooth); }}/> :
           <Odontogram2D selected={tooth} onSelect={select} selectedSurfaces={surfaces} onToggleSurface={toggle} states={tab === 'chart' ? states : {}} records={rows} quick={view === 'quick' || tab === 'periodontal'} marked={tab === 'periodontal' ? Object.fromEntries(rows.filter(r => r.kind === 'periodontal').map(r => [r.tooth,true])) : {}}/>}
         {tab === 'chart' && <Stack direction="row" gap={1} useFlexGap flexWrap="wrap">
