@@ -24,6 +24,13 @@ export default function DentalChartPage() {
   const dir = 'rtl';
   const t = (_en, ar) => ar;
 
+  const doctorName = React.useMemo(() => {
+    if (!profile) return t('Dr. Shafy', 'د. شافي');
+    return isArabic
+      ? profile.name_ar || profile.name_en || profile.name || 'د. طبيب'
+      : profile.name_en || profile.name_ar || profile.name || 'Dr.';
+  }, [profile, isArabic]);
+
   React.useEffect(() => {
     if (!isDentist && profile) {
       router.push('/doctor/profile?lang=ar');
@@ -51,13 +58,6 @@ export default function DentalChartPage() {
       </AppLayout>
     );
   }
-
-  const doctorName = React.useMemo(() => {
-    if (!profile) return t('Dr. Shafy', 'د. شافي');
-    return isArabic
-      ? profile.name_ar || profile.name_en || profile.name || 'د. طبيب'
-      : profile.name_en || profile.name_ar || profile.name || 'Dr.';
-  }, [profile, isArabic]);
 
   return (
     <AppLayout>
