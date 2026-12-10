@@ -49,7 +49,9 @@ import LabTrendAnalyzer from '@/components/ai/LabTrendAnalyzer';
 import { dentalNotePrompt } from '@/components/dental/visitPrompts';
 import DentalVisitPanel from '@/components/dental/DentalVisitPanel';
 import DentalCalculatorsDialog from '@/components/dental/DentalCalculatorsDialog';
-import { isDentistProfile, dentalAlerts, NOTE_TEMPLATES, RX_PRESETS } from '@/lib/dental';
+import { isDentistProfile, dentalAlerts } from '@/lib/dental';
+import DentalNoteTemplates from '@/components/dental/DentalNoteTemplates';
+import DentalRxPresets from '@/components/dental/DentalRxPresets';
 import { useDentalRecords } from '@/lib/dentalRecords';
 import ClinicalCalculatorsDialog from '@/components/ai/ClinicalCalculatorsDialog';
 import { checkMedicationSafetyWeb } from '@/lib/proactiveAI';
@@ -683,18 +685,17 @@ export default function VisitPage() {
             {dentist && dental.error && <Typography color="error">{t('تعذر تحميل سجل الأسنان','Could not load dental records')}</Typography>}
             {dentist && patient?.id === patientId && !dental.loading && !dental.error && <DentalVisitPanel key={appointmentId} doctor={doctor} doctorUid={uid} patient={patient} patientId={patientId} appointment={appt} rows={dental.rows} onProceduresChange={() => setDirty(true)} isArabic={isArabic}/>}
             {dentist && <Card title={t('قوالب تقارير الأسنان','Dental note templates')}>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                {t('اختار قالب يملأ التقرير كامل، والتلميحات تحت كل خانة توضح المطلوب.','Pick a template to fill the report, and the hint under each field shows what to record.')}
-              </Typography>
-              <Stack direction="row" flexWrap="wrap" gap={1}>
-                {NOTE_TEMPLATES.map(template => <Button key={template.key} size="small" variant={noteTemplate?.key === template.key ? 'contained' : 'outlined'} onClick={() => {
+              <DentalNoteTemplates
+                isArabic={isArabic}
+                activeKey={noteTemplate?.key}
+                onApply={(template) => {
                   const written = Object.values(form).some(value => String(value || '').trim());
                   if (written && !window.confirm(t('هيتم استبدال اللي مكتوب في التقرير. تكمل؟','This replaces the text already written in the report. Continue?'))) return;
                   setForm({ complaint: template.complaint, findings: template.findings, diagnosis: template.diagnosis, plan: template.plan });
                   setNoteTemplate(template);
                   setDirty(true);
-                }}>{template.label}</Button>)}
-              </Stack>
+                }}
+              />
               {procedureSummary && <Typography variant="body2" sx={{ mt: 1, fontWeight: 700 }}>{procedureSummary}</Typography>}
             </Card>}
             <Card icon={<MonitorHeartIcon sx={{ color: '#10b981' }} />} title={t('العلامات الحيوية', 'Vitals')}>
@@ -769,16 +770,22 @@ export default function VisitPage() {
                 <MedicationIcon sx={{ color: '#16a34a' }} fontSize="small" />
                 <Typography fontWeight={900}>{t('الأدوية', 'Medications')}</Typography>
               </Stack>
-              {dentist && <Stack direction="row" flexWrap="wrap" gap={1}>
-                {RX_PRESETS.map(preset => <Button size="small" key={preset.key} variant="outlined" color="success" sx={{ fontWeight: 800 }} onClick={() => {
-                  if (meds.some(m => m.name.trim()) && !window.confirm(t('هيتم استبدال الأدوية المكتوبة. تكمل؟','This replaces the medications already added. Continue?'))) return;
-                  setMeds(preset.meds.map(med => ({ ...EMPTY_MED, ...med })));
-                  setSendRx(false); setDirty(true);
-                }}>{preset.label}</Button>)}
-                {['Ibuprofen','Paracetamol'].map(name => <Button size="small" key={name} disabled={meds.some(m=>m.name === name)} onClick={()=>{
-                  setMeds(prev=>[...prev.filter(m=>m.name.trim()),{...EMPTY_MED,name}]);
-                  setSendRx(false); setDirty(true);
-                }}>{name}</Button>)}
+              {dentist && <Stack spacing={1}>
+                <DentalRxPresets
+                  isArabic={isArabic}
+                  dense
+                  onApply={(preset) => {
+                    if (meds.some(m => m.name.trim()) && !window.confirm(t('هيتم استبدال الأدوية المكتوبة. تكمل؟','This replaces the medications already added. Continue?'))) return;
+                    setMeds(preset.meds.map(med => ({ ...EMPTY_MED, ...med })));
+                    setSendRx(false); setDirty(true);
+                  }}
+                />
+                <Stack direction="row" flexWrap="wrap" gap={1}>
+                  {['Ibuprofen','Paracetamol'].map(name => <Button size="small" key={name} disabled={meds.some(m=>m.name === name)} onClick={()=>{
+                    setMeds(prev=>[...prev.filter(m=>m.name.trim()),{...EMPTY_MED,name}]);
+                    setSendRx(false); setDirty(true);
+                  }}>{name}</Button>)}
+                </Stack>
               </Stack>}
               <Stack spacing={1.2}>
                 {meds.map((m, i) => (

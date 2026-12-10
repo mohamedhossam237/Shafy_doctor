@@ -66,30 +66,15 @@ import AppLayout from '@/components/AppLayout';
 import Protected from '@/components/Protected';
 import { useAuth } from '@/providers/AuthProvider';
 import DentalCasePanel from '@/components/dental/DentalCasePanel';
-import { allTeeth, FINDINGS, isDentistProfile, NOTE_TEMPLATES, RX_PRESETS, toothStates } from '@/lib/dental';
+import DentalNoteTemplates from '@/components/dental/DentalNoteTemplates';
+import DentalRxPresets from '@/components/dental/DentalRxPresets';
+import StepFlow from '@/components/ui/StepFlow';
+import { allTeeth, FINDINGS, isDentistProfile, toothStates } from '@/lib/dental';
 import { useDentalRecords } from '@/lib/dentalRecords';
 import { EgyptianDrugHelperStrip, EgyptianDrugAlternativesDialog } from '@/components/ai/EgyptianDrugHelper';
 import ClinicalCalculatorsDialog from '@/components/ai/ClinicalCalculatorsDialog';
 import { checkMedicationSafetyWeb } from '@/lib/proactiveAI';
 import { fetchPatientLabHistory, findLatestCreatinine } from '@/lib/labTrends';
-
-const DENTAL_TEMPLATE_LABELS = {
-  exam: 'Full exam',
-  filling: 'Composite filling',
-  extraction: 'Extraction',
-  rct: 'Root canal',
-  hygiene: 'Cleaning & polish',
-  crown: 'Crown prep',
-};
-
-const DENTAL_RX_LABELS = {
-  extraction: 'Post-extraction',
-  abscess: 'Abscess / infection',
-  pain: 'Nerve pain',
-  allergy: 'Penicillin allergy',
-  perio: 'Gum treatment',
-  implant: 'Implant / surgery',
-};
 
 export default function NewPrescriptionPage() {
   const router = useRouter();
@@ -104,6 +89,7 @@ export default function NewPrescriptionPage() {
 
   const t = React.useCallback((en, ar) => (isArabic ? ar : en), [isArabic]);
   const dir = isArabic ? 'rtl' : 'ltr';
+  const [step, setStep] = React.useState(0);
 
   // State
   const [patients, setPatients] = React.useState([]);
@@ -1959,12 +1945,6 @@ export default function NewPrescriptionPage() {
     }, 250);
   };
 
-  const scrollToSection = (sectionId) => {
-    if (typeof document === 'undefined') return;
-    const el = document.getElementById(sectionId);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
   const applyNormalVitals = () => {
     setForm((prev) => ({
       ...prev,
@@ -1991,6 +1971,22 @@ export default function NewPrescriptionPage() {
   const filledTestsCount = testsList.filter((x) => String(x?.name || '').trim()).length;
   const hasClinicalFilled = Boolean(form.chiefComplaint.trim() || form.diagnosis.trim() || form.findings.trim());
   const hasVitalsFilled = Boolean(form.vitalsBP || form.vitalsHR || form.vitalsTemp || form.vitalsSpO2);
+
+  // One section at a time: the doctor moves through the report in clear steps instead of
+  // scrolling past six stacked panels.
+  const WIZARD_STEPS = [
+    { id: 'rx-sec-patient', label: t('Patient', 'المريض'), done: Boolean(selectedPatient) },
+    { id: 'rx-sec-clinical', label: t('Clinical', 'التشخيص'), done: hasClinicalFilled },
+    { id: 'rx-sec-vitals', label: t('Vitals', 'العلامات'), done: hasVitalsFilled },
+    { id: 'rx-sec-meds', label: `${t('Meds', 'الأدوية')} (${filledMedsCount})`, done: filledMedsCount > 0 },
+    { id: 'rx-sec-tests', label: `${t('Tests', 'الفحوصات')} (${filledTestsCount})`, done: filledTestsCount > 0 },
+    { id: 'rx-sec-meta', label: t('Title & attachment', 'العنوان والمرفق'), done: Boolean(form.titleAr || form.titleEn || previewURL) },
+    { id: 'rx-sec-review', label: t('Review', 'المراجعة'), done: false },
+  ];
+  const goStep = (next) => {
+    setStep(Math.max(0, Math.min(WIZARD_STEPS.length - 1, next)));
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const patientAllergiesList = String(patientInfo.allergies || '')
     .split(',')
     .map((s) => s.trim())
@@ -2074,52 +2070,9 @@ export default function NewPrescriptionPage() {
               </Stack>
             </div>
 
-            {/* Sticky Section Quick-Jump Progress Bar */}
-            <div
-              style={{
-                position: 'sticky',
-                top: '82px',
-                zIndex: 40,
-                marginBottom: '20px',
-                padding: '8px 10px',
-                borderRadius: '16px',
-                background: 'rgba(255, 255, 255, 0.94)',
-                backdropFilter: 'blur(14px)',
-                WebkitBackdropFilter: 'blur(14px)',
-                border: '1px solid #e2e8f0',
-                boxShadow: '0 8px 22px -10px rgba(15, 23, 42, 0.12)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                overflowX: 'auto',
-              }}
-            >
-              {[
-                { id: 'rx-sec-patient', label: t('1. Patient', '١. المريض'), done: Boolean(selectedPatient) },
-                { id: 'rx-sec-clinical', label: t('2. Clinical', '٢. التشخيص'), done: hasClinicalFilled },
-                { id: 'rx-sec-vitals', label: t('3. Vitals', '٣. العلامات الحيوية'), done: hasVitalsFilled },
-                { id: 'rx-sec-meds', label: `${t('4. Medications', '٤. الأدوية')} (${filledMedsCount})`, done: filledMedsCount > 0 },
-                { id: 'rx-sec-tests', label: `${t('5. Tests', '٥. الفحوصات')} (${filledTestsCount})`, done: filledTestsCount > 0 },
-                { id: 'rx-sec-meta', label: t('6. Meta & Scan', '٦. العنوان والمرفق'), done: Boolean(form.titleAr || form.titleEn || previewURL) },
-              ].map((sec) => (
-                <button
-                  key={sec.id}
-                  type="button"
-                  onClick={() => scrollToSection(sec.id)}
-                  className="shafy-tab-pill"
-                  style={{
-                    padding: '6px 13px',
-                    fontSize: '0.78rem',
-                    background: sec.done ? '#eff6ff' : '#f8fafc',
-                    color: sec.done ? '#1d4ed8' : '#475569',
-                    borderColor: sec.done ? '#bfdbfe' : '#e2e8f0',
-                  }}
-                >
-                  {sec.done && <span style={{ color: '#059669' }}>✓</span>}
-                  <span>{sec.label}</span>
-                </button>
-              ))}
-            </div>
+            {/* One step at a time: no more six stacked sections */}
+            <StepFlow steps={WIZARD_STEPS} value={step} onChange={goStep} isArabic={isArabic} sx={{ mb: 2.5 }} />
+            <style>{WIZARD_STEPS.map((section, index) => (index === step ? '' : `#${section.id}{display:none !important}`)).join('\n')}</style>
 
             {/* 1. Patient Selection + Clinical Safety Banner */}
             <Paper
@@ -2322,40 +2275,24 @@ export default function NewPrescriptionPage() {
               </Stack>
               {isDentist && (
                 <Box sx={{ mb: 2.5 }}>
-                  <Typography variant="body2" fontWeight={800} sx={{ mb: 1 }}>
-                    {t('Dental note templates', 'قوالب تقارير الأسنان')}
-                  </Typography>
-                  <Stack direction="row" gap={1} useFlexGap flexWrap="wrap">
-                    {NOTE_TEMPLATES.map((template) => (
-                      <Button
-                        key={template.key}
-                        size="small"
-                        variant="outlined"
-                        sx={{ borderRadius: 2.5, fontWeight: 700 }}
-                        onClick={() => {
-                          const written = [form.chiefComplaint, form.findings, form.diagnosis, form.procedures]
-                            .some((value) => String(value || '').trim());
-                          if (written && !window.confirm(t(
-                            'This replaces the clinical text already written. Continue?',
-                            'هيتم استبدال النص السريري المكتوب. تكمل؟'
-                          ))) return;
-                          setForm((current) => ({
-                            ...current,
-                            chiefComplaint: template.complaint,
-                            findings: template.findings,
-                            diagnosis: template.diagnosis,
-                            procedures: template.plan,
-                          }));
-                        }}
-                      >
-                        {isArabic ? template.label : DENTAL_TEMPLATE_LABELS[template.key] || template.label}
-                      </Button>
-                    ))}
-                  </Stack>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
-                    {t('Pick a template to fill the complaint, findings, diagnosis and procedure, then edit it.',
-                      'اختار قالب يملأ الشكوى والفحص والتشخيص والإجراء، وبعدها عدّل عليه.')}
-                  </Typography>
+                  <DentalNoteTemplates
+                    isArabic={isArabic}
+                    onApply={(template) => {
+                      const written = [form.chiefComplaint, form.findings, form.diagnosis, form.procedures]
+                        .some((value) => String(value || '').trim());
+                      if (written && !window.confirm(t(
+                        'This replaces the clinical text already written. Continue?',
+                        'هيتم استبدال النص السريري المكتوب. تكمل؟'
+                      ))) return;
+                      setForm((current) => ({
+                        ...current,
+                        chiefComplaint: template.complaint,
+                        findings: template.findings,
+                        diagnosis: template.diagnosis,
+                        procedures: template.plan,
+                      }));
+                    }}
+                  />
                 </Box>
               )}
               <Grid container spacing={2}>
@@ -2746,29 +2683,16 @@ export default function NewPrescriptionPage() {
 
               {isDentist && (
                 <Box sx={{ mb: 1.5 }}>
-                  <Typography variant="body2" fontWeight={800} sx={{ mb: 1 }}>
-                    {t('Dental prescriptions', 'روشتات الأسنان الجاهزة')}
-                  </Typography>
-                  <Stack direction="row" gap={1} useFlexGap flexWrap="wrap">
-                    {RX_PRESETS.map((preset) => (
-                      <Button
-                        key={preset.key}
-                        size="small"
-                        variant="outlined"
-                        color="success"
-                        sx={{ borderRadius: 2.5, fontWeight: 700 }}
-                        onClick={() => {
-                          if (medicationsList.some((med) => med.name?.trim()) && !window.confirm(t(
-                            'This replaces the medications already added. Continue?',
-                            'هيتم استبدال الأدوية المكتوبة. تكمل؟'
-                          ))) return;
-                          setMedicationsList(preset.meds.map((med) => ({ ...med, notes: '' })));
-                        }}
-                      >
-                        {isArabic ? preset.label : DENTAL_RX_LABELS[preset.key] || preset.label}
-                      </Button>
-                    ))}
-                  </Stack>
+                  <DentalRxPresets
+                    isArabic={isArabic}
+                    onApply={(preset) => {
+                      if (medicationsList.some((med) => med.name?.trim()) && !window.confirm(t(
+                        'This replaces the medications already added. Continue?',
+                        'هيتم استبدال الأدوية المكتوبة. تكمل؟'
+                      ))) return;
+                      setMedicationsList(preset.meds.map((med) => ({ ...med, notes: '' })));
+                    }}
+                  />
                 </Box>
               )}
 
@@ -3493,6 +3417,80 @@ export default function NewPrescriptionPage() {
               </Grid>
             </Paper>
 
+            {/* 7. Review before saving */}
+            <Paper
+              id="rx-sec-review"
+              elevation={0}
+              className="glass-panel"
+              sx={{ p: { xs: 2.5, sm: 3 }, mb: 2.5, borderTop: '4px solid #0d9488', scrollMarginTop: '148px' }}
+            >
+              <Stack spacing={2}>
+                <Stack direction="row" alignItems="center" spacing={1.5}>
+                  <Box
+                    sx={{
+                      width: 44, height: 44, borderRadius: '13px',
+                      background: 'linear-gradient(135deg, #0d9488 0%, #0f766e 100%)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      boxShadow: '0 6px 16px -4px rgba(13, 148, 136, 0.36)',
+                    }}
+                  >
+                    <CheckCircleOutlineRoundedIcon sx={{ color: '#ffffff', fontSize: 22 }} />
+                  </Box>
+                  <Box>
+                    <Typography variant="h6" fontWeight={900} sx={{ color: '#0f172a', lineHeight: 1.2 }}>
+                      {t('7. Review & save', '٧. المراجعة والحفظ')}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 600 }}>
+                      {t('One last look, then save from the bar below.', 'نظرة أخيرة، وبعدها احفظ من الشريط تحت.')}
+                    </Typography>
+                  </Box>
+                </Stack>
+
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 1.25 }}>
+                  {[
+                    [t('Patient', 'المريض'), selectedPatient?.name || t('Not selected', 'غير محدد')],
+                    ...(isDentist ? [[t('Tooth (FDI)', 'السن (FDI)'), form.tooth || '—']] : []),
+                    [t('Diagnosis', 'التشخيص'), form.diagnosis || '—'],
+                    [t('Medications', 'الأدوية'), String(filledMedsCount)],
+                    [t('Tests', 'الفحوصات'), String(filledTestsCount)],
+                    [t('Attachment', 'المرفق'), previewURL ? t('Attached', 'مرفق') : '—'],
+                  ].map(([label, value]) => (
+                    <Box key={label} sx={{ p: 1.5, borderRadius: 3, bgcolor: 'action.hover', minWidth: 0 }}>
+                      <Typography variant="caption" color="text.secondary" fontWeight={700}>{label}</Typography>
+                      <Typography fontWeight={800} noWrap title={String(value)}>{value}</Typography>
+                    </Box>
+                  ))}
+                </Box>
+
+                {form.findings && (
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" fontWeight={700}>{t('Findings', 'الفحص')}</Typography>
+                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{form.findings}</Typography>
+                  </Box>
+                )}
+                {form.procedures && (
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" fontWeight={700}>{t('Procedure', 'الإجراء')}</Typography>
+                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{form.procedures}</Typography>
+                  </Box>
+                )}
+                {filledMedsCount > 0 && (
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" fontWeight={700}>{t('Medications list', 'قائمة الأدوية')}</Typography>
+                    <Typography variant="body2" sx={{ whiteSpace: 'pre-line' }}>
+                      {medicationsList.filter((m) => m.name?.trim())
+                        .map((m) => [m.name, m.dose, m.frequency, m.duration].filter(Boolean).join(' • '))
+                        .join('\n')}
+                    </Typography>
+                  </Box>
+                )}
+                <Stack direction="row" gap={1} flexWrap="wrap">
+                  <Button variant="outlined" startIcon={<PrintIcon />} onClick={handlePrint}>{t('Print', 'طباعة')}</Button>
+                  <Button variant="outlined" color="success" startIcon={<WhatsAppIcon />} onClick={handleWhatsAppShare}>{t('WhatsApp', 'واتساب')}</Button>
+                </Stack>
+              </Stack>
+            </Paper>
+
             {/* Sticky Bottom Clinical Action Bar */}
             <div
               style={{
@@ -3523,7 +3521,19 @@ export default function NewPrescriptionPage() {
                 <span>{filledTestsCount} {t('Tests', 'فحوصات')}</span>
               </div>
 
-              <Stack direction="row" spacing={1.25} flexWrap="wrap">
+              <Stack direction="row" spacing={1.25} flexWrap="wrap" alignItems="center">
+                <Typography component="span" sx={{ fontSize: '0.78rem', color: '#cbd5e1', fontWeight: 700, mx: 0.5 }}>
+                  {`${step + 1}/${WIZARD_STEPS.length}`}
+                </Typography>
+                {step > 0 && (
+                  <Button
+                    variant="outlined"
+                    onClick={() => goStep(step - 1)}
+                    sx={{ borderRadius: '12px', color: '#e2e8f0', borderColor: 'rgba(255,255,255,0.28)' }}
+                  >
+                    {t('Back', 'السابق')}
+                  </Button>
+                )}
                 <Button
                   variant="outlined"
                   onClick={() => router.push(`/patient-reports${isArabic ? '?lang=ar' : ''}`)}
@@ -3539,19 +3549,34 @@ export default function NewPrescriptionPage() {
                 >
                   {t('Print', 'طباعة')}
                 </Button>
-                <Button
-                  variant="contained"
-                  onClick={handleSave}
-                  disabled={submitting}
-                  sx={{
-                    minWidth: 150,
-                    borderRadius: '12px',
-                    background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-                    boxShadow: '0 8px 20px rgba(37, 99, 235, 0.5)',
-                  }}
-                >
-                  {submitting ? <CircularProgress size={20} color="inherit" /> : t('Save Report', 'حفظ التقرير')}
-                </Button>
+                {step < WIZARD_STEPS.length - 1 ? (
+                  <Button
+                    variant="contained"
+                    onClick={() => goStep(step + 1)}
+                    sx={{
+                      minWidth: 170,
+                      borderRadius: '12px',
+                      background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                      boxShadow: '0 8px 20px rgba(37, 99, 235, 0.5)',
+                    }}
+                  >
+                    {`${t('Next', 'التالي')}: ${WIZARD_STEPS[step + 1].label}`}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="contained"
+                    onClick={handleSave}
+                    disabled={submitting}
+                    sx={{
+                      minWidth: 150,
+                      borderRadius: '12px',
+                      background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                      boxShadow: '0 8px 20px rgba(37, 99, 235, 0.5)',
+                    }}
+                  >
+                    {submitting ? <CircularProgress size={20} color="inherit" /> : t('Save Report', 'حفظ التقرير')}
+                  </Button>
+                )}
               </Stack>
             </div>
           </Container>
