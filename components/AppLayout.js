@@ -26,8 +26,6 @@ import AddCircleRoundedIcon from '@mui/icons-material/AddCircleRounded';
 import VerifiedRoundedIcon from '@mui/icons-material/VerifiedRounded';
 import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import ArrowBackIosNewRoundedIcon from '@mui/icons-material/ArrowBackIosNewRounded';
-import ToothIcon from '@mui/icons-material/ToothIcon';
-
 import DoctorRouteGuard from '@/components/DoctorRouteGuard';
 import { useUnreadCounts } from '@/hooks/useUnreadCounts';
 import { useAuth } from '@/providers/AuthProvider';
@@ -297,7 +295,7 @@ export default function AppLayout({
       { label: isArabic ? 'الرسائل' : 'Messages', href: '/messages', icon: MailOutlineRoundedIcon, badge: effectiveUnread.messages },
       { label: isArabic ? 'الإشعارات' : 'Notifications', href: '/notifications', icon: NotificationsNoneRoundedIcon, badge: effectiveUnread.notifications },
       { label: isArabic ? 'الملف الشخصي والعيادة' : 'Profile & Clinic', href: '/profile', icon: AccountCircleRoundedIcon },
-      { label: isArabic ? 'مخطط الأسنان' : 'Dental Chart', href: '/dental/chart', icon: ToothIcon },
+      { label: isArabic ? 'مخطط الأسنان' : 'Dental Chart', href: '/dental/chart', icon: LocalHospitalIcon },
       { label: isArabic ? 'المزيد والإعدادات' : 'More & Settings', href: '/more', icon: GridViewRoundedIcon },
     ].filter((item) => !(item.href === '/dental/chart' && !isDentist)),
     [isArabic, effectiveUnread.messages, effectiveUnread.notifications, isDentist]
@@ -560,7 +558,7 @@ export default function AppLayout({
                     marginTop: '2px',
                   }}
                 >
-                  <ToothIcon sx={{ fontSize: 13 }} />
+                  <LocalHospitalIcon sx={{ fontSize: 13 }} />
                   <span>{isArabic ? 'طبيب أسنان' : 'Dentist'}</span>
                 </div>
               )}

@@ -7,7 +7,6 @@ import { useRouter } from 'next/router';
 import {
   Container, Paper, Stack, Typography, Grid, Box, Chip, Alert, Button,
 } from '@mui/material';
-import ToothIcon from '@mui/icons-material/ToothIcon';
 import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
 import DescriptionRoundedIcon from '@mui/icons-material/DescriptionRounded';
 import ScienceIcon from '@mui/icons-material/Science';
@@ -67,7 +66,7 @@ export default function DentalChartPage() {
             {t('مخطط الأسنان', 'Dental Chart')}
           </Typography>
           <Chip
-            icon={<ToothIcon />}
+            icon={<LocalHospitalIcon />}
             label={t('طبيب أسنان', 'Dentist')}
             color="success"
           />
@@ -84,7 +83,7 @@ export default function DentalChartPage() {
           <Grid item xs={12} md={4}>
             <Paper sx={{ p: 2, borderRadius: 3 }}>
               <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                <ToothIcon color="primary" />
+                <LocalHospitalIcon color="primary" />
                 <Typography variant="subtitle2" fontWeight={800}>
                   {t('بيانات الطبيب', 'Doctor Info')}
                 </Typography>
@@ -147,7 +146,7 @@ export default function DentalChartPage() {
               <Grid item xs={12} md={3}>
                 <Paper sx={{ p: 2, borderRadius: 3, textAlign: 'center', cursor: 'pointer' }}
                        onClick={() => router.push('/ask-shafy?lang=ar')}>
-                  <ToothIcon color="primary" sx={{ fontSize: 40, mb: 1 }} />
+                  <LocalHospitalIcon color="primary" sx={{ fontSize: 40, mb: 1 }} />
                   <Typography variant="subtitle2" fontWeight={800}>
                     {t('شافي AI', 'Shafy AI')}
                   </Typography>
@@ -166,7 +165,7 @@ export default function DentalChartPage() {
           </Stack>
           <Grid container spacing={2}>
             {[
-              { key: 'chart', label: 'مخطط الأسنان (FDI)', icon: <ToothIcon />, color: '#2563eb' },
+              { key: 'chart', label: 'مخطط الأسنان (FDI)', icon: <LocalHospitalIcon />, color: '#2563eb' },
               { key: 'plans', label: 'خطط العلاج', icon: <ScienceIcon />, color: '#7c3aed' },
               { key: 'performed', label: 'الإجراءات المنفذة', icon: <LocalHospitalIcon />, color: '#059669' },
               { key: 'labs', label: 'حالات المعمل', icon: <DescriptionRoundedIcon />, color: '#0891b2' },
