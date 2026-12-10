@@ -26,6 +26,7 @@ import AddCircleRoundedIcon from '@mui/icons-material/AddCircleRounded';
 import VerifiedRoundedIcon from '@mui/icons-material/VerifiedRounded';
 import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import ArrowBackIosNewRoundedIcon from '@mui/icons-material/ArrowBackIosNewRounded';
+import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
 import DoctorRouteGuard from '@/components/DoctorRouteGuard';
 import { useUnreadCounts } from '@/hooks/useUnreadCounts';
 import { useAuth } from '@/providers/AuthProvider';
