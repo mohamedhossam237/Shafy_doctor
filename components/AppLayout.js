@@ -18,7 +18,6 @@ import BiotechRoundedIcon from '@mui/icons-material/BiotechRounded';
 import CampaignRoundedIcon from '@mui/icons-material/CampaignRounded';
 import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded';
 import NotificationsNoneRoundedIcon from '@mui/icons-material/NotificationsNoneRounded';
-import AccountCircleRoundedIcon from '@mui/icons-material/AccountCircleRounded';
 import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
@@ -321,13 +320,10 @@ export default function AppLayout({
       { label: isArabic ? 'المالية اليومية' : 'Daily Finance', href: '/finance/daily', icon: AccountBalanceWalletRoundedIcon },
       { label: isArabic ? 'المختبرات والفحوصات' : 'Labs & Tests', href: '/labs', icon: BiotechRoundedIcon },
       { label: isArabic ? 'التسويق والمقالات' : 'Marketing & Blog', href: '/marketing', icon: CampaignRoundedIcon },
-      { label: isArabic ? 'الرسائل' : 'Messages', href: '/messages', icon: MailOutlineRoundedIcon, badge: effectiveUnread.messages },
-      { label: isArabic ? 'الإشعارات' : 'Notifications', href: '/notifications', icon: NotificationsNoneRoundedIcon, badge: effectiveUnread.notifications },
-      { label: isArabic ? 'الملف الشخصي والعيادة' : 'Profile & Clinic', href: '/profile', icon: AccountCircleRoundedIcon },
       ...(isDentist ? [{ label: isArabic ? 'الإجراءات والأسعار' : 'Procedures & Pricing', href: '/dental/procedures', icon: DentalToothIcon }] : []),
       { label: isArabic ? 'المزيد والإعدادات' : 'More & Settings', href: '/more', icon: GridViewRoundedIcon },
     ],
-    [isArabic, effectiveUnread.messages, effectiveUnread.notifications, isDentist]
+    [isArabic, isDentist]
   );
 
   const renderNavItem = (item) => {

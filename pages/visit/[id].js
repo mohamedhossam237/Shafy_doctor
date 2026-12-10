@@ -53,6 +53,7 @@ import { isDentistProfile, dentalAlerts } from '@/lib/dental';
 import DentalNoteTemplates from '@/components/dental/DentalNoteTemplates';
 import DentalRxPresets from '@/components/dental/DentalRxPresets';
 import StepFlow from '@/components/ui/StepFlow';
+import ClinicalNoteFields from '@/components/clinical/ClinicalNoteFields';
 import { useDentalRecords } from '@/lib/dentalRecords';
 import ClinicalCalculatorsDialog from '@/components/ai/ClinicalCalculatorsDialog';
 import { checkMedicationSafetyWeb } from '@/lib/proactiveAI';
@@ -718,7 +719,7 @@ export default function VisitPage() {
             />
             {dentist && activeStep === 'dental' && dental.error && <Typography color="error">{t('تعذر تحميل سجل الأسنان','Could not load dental records')}</Typography>}
             {dentist && activeStep === 'dental' && patient?.id === patientId && !dental.loading && !dental.error && <DentalVisitPanel key={appointmentId} doctor={doctor} doctorUid={uid} patient={patient} patientId={patientId} appointment={appt} rows={dental.rows} onProceduresChange={() => setDirty(true)} isArabic={isArabic}/>}
-            {dentist && <Card hidden={activeStep !== 'dental'} title={t('قوالب تقارير الأسنان','Dental note templates')}>
+            {dentist && <Card hidden={activeStep !== 'report'} title={t('قوالب تقارير الأسنان','Dental note templates')}>
               <DentalNoteTemplates
                 isArabic={isArabic}
                 activeKey={noteTemplate?.key}
@@ -791,14 +792,22 @@ export default function VisitPage() {
                 </Typography>
               ) : null}
 
-              <Stack spacing={1.5} sx={{ mt: 2 }}>
-                {[
-                  ['complaint', t('الشكوى', 'Complaint')], ['findings', t('الكشف', 'Examination')],
-                  ['diagnosis', t('التشخيص', 'Diagnosis')], ['plan', t('التعليمات والخطة', 'Instructions & plan')],
-                ].map(([k, lbl]) => (
-                  <TextField key={k} label={lbl} helperText={dentist && noteTemplate ? dentalNotePrompt(noteTemplate.key,k,isArabic) : undefined} value={form[k]} onChange={(e) => setF(k, e.target.value)} multiline minRows={2} fullWidth sx={fieldSx} />
-                ))}
-              </Stack>
+              <Box sx={{ mt: 2 }}>
+                <ClinicalNoteFields
+                  isArabic={isArabic}
+                  isDental={dentist}
+                  value={{ complaint: form.complaint, findings: form.findings, diagnosis: form.diagnosis, procedure: form.plan }}
+                  onChange={(key, value) => setF(key === 'procedure' ? 'plan' : key, value)}
+                  helper={(key) => (dentist && noteTemplate ? dentalNotePrompt(noteTemplate.key, key === 'procedure' ? 'plan' : key, isArabic) : undefined)}
+                  fieldSx={fieldSx}
+                  config={{
+                    complaint: { minRows: 2 },
+                    findings: { minRows: 2 },
+                    diagnosis: { minRows: 2 },
+                    procedure: { minRows: 2 },
+                  }}
+                />
+              </Box>
 
               <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 2.5, mb: 1 }}>
                 <MedicationIcon sx={{ color: '#16a34a' }} fontSize="small" />

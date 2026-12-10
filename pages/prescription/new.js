@@ -69,6 +69,7 @@ import DentalCasePanel from '@/components/dental/DentalCasePanel';
 import DentalNoteTemplates from '@/components/dental/DentalNoteTemplates';
 import DentalRxPresets from '@/components/dental/DentalRxPresets';
 import StepFlow from '@/components/ui/StepFlow';
+import ClinicalNoteFields from '@/components/clinical/ClinicalNoteFields';
 import { allTeeth, FINDINGS, isDentistProfile, toothStates } from '@/lib/dental';
 import { useDentalRecords } from '@/lib/dentalRecords';
 import { EgyptianDrugHelperStrip, EgyptianDrugAlternativesDialog } from '@/components/ai/EgyptianDrugHelper';
@@ -2295,8 +2296,19 @@ export default function NewPrescriptionPage() {
                   />
                 </Box>
               )}
-              <Grid container spacing={2}>
-                {isDentist && (
+              <ClinicalNoteFields
+                isArabic={isArabic}
+                isDental={isDentist}
+                value={{ complaint: form.chiefComplaint, findings: form.findings, diagnosis: form.diagnosis, procedure: form.procedures }}
+                onChange={(key, value) => {
+                  const target = key === 'complaint' ? 'chiefComplaint' : key === 'procedure' ? 'procedures' : key;
+                  handleFormChange(target)({ target: { value } });
+                }}
+                fieldExtra={(key) => {
+                  const target = key === 'complaint' ? 'chiefComplaint' : key === 'procedure' ? 'procedures' : key;
+                  return <AISuggestionsBox field={target} onSelect={(val) => insertSuggestion(target, val)} />;
+                }}
+                before={isDentist ? (
                   <Grid item xs={12} sm={6} md={4}>
                     <TextField
                       select
@@ -2310,72 +2322,14 @@ export default function NewPrescriptionPage() {
                       {allTeeth.map((tooth) => <MenuItem key={tooth} value={tooth}>{tooth}</MenuItem>)}
                     </TextField>
                   </Grid>
-                )}
-                <Grid item xs={12} md={6}>
-                  <AISuggestionsBox 
-                    field="chiefComplaint" 
-                    onSelect={(val) => insertSuggestion('chiefComplaint', val)} 
-                  />
-                  <TextField
-                    label={t('Chief Complaint', 'الشكوى الرئيسية')}
-                    fullWidth
-                    value={form.chiefComplaint}
-                    onChange={handleFormChange('chiefComplaint')}
-                    onFocus={handleFieldFocus('chiefComplaint')}
-                    inputProps={{ maxLength: 160 }}
-                    helperText={`${form.chiefComplaint.length}/160`}
-                  />
-                </Grid>
-                <Grid item xs={12} md={6}>
-                  <AISuggestionsBox 
-                    field="diagnosis" 
-                    onSelect={(val) => insertSuggestion('diagnosis', val)} 
-                  />
-                  <TextField
-                    label={isDentist ? t('Dental diagnosis', 'التشخيص السني') : t('Diagnosis (ICD if available)', 'التشخيص (إن وُجد ICD)')}
-                    fullWidth
-                    value={form.diagnosis}
-                    onChange={handleFormChange('diagnosis')}
-                    onFocus={handleFieldFocus('diagnosis')}
-                    helperText={`${form.diagnosis.length}/200`}
-                    inputProps={{ maxLength: 200 }}
-                  />
-                </Grid>
-                <Grid item xs={12} md={6}>
-                  <AISuggestionsBox 
-                    field="findings" 
-                    onSelect={(val) => insertSuggestion('findings', val)} 
-                  />
-                  <TextField
-                    label={isDentist ? t('Examination & chart findings', 'الفحص ونتائج المخطط') : t('Findings / Examination', 'النتائج / الفحص')}
-                    fullWidth
-                    multiline
-                    minRows={3}
-                    value={form.findings}
-                    onChange={handleFormChange('findings')}
-                    onFocus={handleFieldFocus('findings')}
-                    inputProps={{ maxLength: 800 }}
-                    helperText={`${form.findings.length}/800`}
-                  />
-                </Grid>
-                <Grid item xs={12} md={6}>
-                  <AISuggestionsBox 
-                    field="procedures" 
-                    onSelect={(val) => insertSuggestion('procedures', val)} 
-                  />
-                  <TextField
-                    label={isDentist ? t('Performed procedure / treatment', 'الإجراء / العلاج المنفذ') : t('Procedures (CPT if available)', 'الإجراءات (إن وُجد CPT)')}
-                    fullWidth
-                    multiline
-                    minRows={3}
-                    value={form.procedures}
-                    onChange={handleFormChange('procedures')}
-                    onFocus={handleFieldFocus('procedures')}
-                    inputProps={{ maxLength: 600 }}
-                    helperText={`${form.procedures.length}/600`}
-                  />
-                </Grid>
-              </Grid>
+                ) : null}
+                config={{
+                  complaint: { multiline: false, maxLength: 160, onFocus: handleFieldFocus('chiefComplaint') },
+                  findings: { minRows: 3, maxLength: 800, onFocus: handleFieldFocus('findings') },
+                  diagnosis: { multiline: false, maxLength: 200, onFocus: handleFieldFocus('diagnosis') },
+                  procedure: { minRows: 3, maxLength: 600, onFocus: handleFieldFocus('procedures') },
+                }}
+              />
             </Paper>
 
             {/* 3. Vitals Section with 1-Click Normal Preset */}
