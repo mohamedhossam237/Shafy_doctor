@@ -72,6 +72,7 @@ export default function DoctorDetailsPage() {
     followUpPrice: '',           // NEW: follow-up session price
     phone: '',
     specialtyAr: '',
+    isDentist: false,            // NEW: dentist flag
   });
 
   const [images, setImages] = React.useState([]);
@@ -156,6 +157,7 @@ export default function DoctorDetailsPage() {
         followUpPrice: d.followUpPrice ?? d.followupPrice ?? '', // back-compat
         phone: d.phone || '',
         specialtyAr: d.specialty_ar || d.specialtyAr || '',
+        isDentist: d.isDentist === true || d.practiceType === 'dental', // NEW
       }));
 
       setImages(Array.isArray(d.profileImages) ? d.profileImages.filter(Boolean) : []);
@@ -445,6 +447,10 @@ export default function DoctorDetailsPage() {
         followUpPrice: Number.isFinite(followup) ? followup : 0, // NEW: persist follow-up price
 
         phone: String(form.phone || '').trim(),
+
+        // Dentist flag
+        isDentist: form.isDentist === true,
+        practiceType: form.isDentist === true ? 'dental' : 'general',
 
         subspecialties: subs_ar_list,
         subspecialties_detail: subs_detail,
@@ -754,6 +760,19 @@ export default function DoctorDetailsPage() {
             </Grid>
             <Grid item xs={12} md={6}>
               <TextField label="الهاتف (عام)" value={form.phone} onChange={onChange('phone')} fullWidth />
+            </Grid>
+            <Grid item xs={12}>
+              <TextField
+                select
+                label="نوع العيادة / التخصص الدقيق"
+                value={form.isDentist ? 'dental' : 'general'}
+                onChange={(e) => setForm((f) => ({ ...f, isDentist: e.target.value === 'dental' }))}
+                fullWidth
+                helperText="اختر 'عيادة أسنان' إذا كنت طبيب أسنان لإظهار ميزات مخطط الأسنان"
+              >
+                <MenuItem value="general">عيادة عامة (General)</MenuItem>
+                <MenuItem value="dental">عيادة أسنان (Dental)</MenuItem>
+              </TextField>
             </Grid>
           </Grid>
         </Paper>

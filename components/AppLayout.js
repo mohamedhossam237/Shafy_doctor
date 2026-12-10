@@ -26,6 +26,7 @@ import AddCircleRoundedIcon from '@mui/icons-material/AddCircleRounded';
 import VerifiedRoundedIcon from '@mui/icons-material/VerifiedRounded';
 import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import ArrowBackIosNewRoundedIcon from '@mui/icons-material/ArrowBackIosNewRounded';
+import ToothIcon from '@mui/icons-material/ToothIcon';
 
 import DoctorRouteGuard from '@/components/DoctorRouteGuard';
 import { useUnreadCounts } from '@/hooks/useUnreadCounts';
@@ -134,7 +135,7 @@ export default function AppLayout({
   showBackOnMobile = false,
 }) {
   const router = useRouter();
-  const { user, signOut } = useAuth();
+  const { user, signOut, isDentist, profile } = useAuth();
   const pathname = (router?.asPath || '/').split('?')[0] || '/';
   const liveUnread = useUnreadCounts();
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -296,9 +297,10 @@ export default function AppLayout({
       { label: isArabic ? 'الرسائل' : 'Messages', href: '/messages', icon: MailOutlineRoundedIcon, badge: effectiveUnread.messages },
       { label: isArabic ? 'الإشعارات' : 'Notifications', href: '/notifications', icon: NotificationsNoneRoundedIcon, badge: effectiveUnread.notifications },
       { label: isArabic ? 'الملف الشخصي والعيادة' : 'Profile & Clinic', href: '/profile', icon: AccountCircleRoundedIcon },
+      { label: isArabic ? 'مخطط الأسنان' : 'Dental Chart', href: '/dental/chart', icon: ToothIcon },
       { label: isArabic ? 'المزيد والإعدادات' : 'More & Settings', href: '/more', icon: GridViewRoundedIcon },
-    ],
-    [isArabic, effectiveUnread.messages, effectiveUnread.notifications]
+    ].filter((item) => !(item.href === '/dental/chart' && !isDentist)),
+    [isArabic, effectiveUnread.messages, effectiveUnread.notifications, isDentist]
   );
 
   const renderNavItem = (item) => {
@@ -546,6 +548,22 @@ export default function AppLayout({
                 <VerifiedRoundedIcon sx={{ fontSize: 13 }} />
                 <span>{isArabic ? 'طبيب معتمد بشافي' : 'Verified Shafy Doctor'}</span>
               </div>
+              {isDentist && (
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    fontSize: '0.66rem',
+                    color: '#7c3aed',
+                    fontWeight: 800,
+                    marginTop: '2px',
+                  }}
+                >
+                  <ToothIcon sx={{ fontSize: 13 }} />
+                  <span>{isArabic ? 'طبيب أسنان' : 'Dentist'}</span>
+                </div>
+              )}
             </div>
           </Link>
         </div>
