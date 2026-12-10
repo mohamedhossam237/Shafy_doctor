@@ -6,6 +6,7 @@ import {
 } from '@mui/material';
 import DentalToothIcon from '@/components/DentalToothIcon';
 import Odontogram2D from './Odontogram2D';
+import DentalQuickFindings from './DentalQuickFindings';
 import {
   DEFAULT_PROCEDURES, FINDINGS, POST_OP, labelOf, planFinance, toothStates,
 } from '@/lib/dental';
@@ -186,20 +187,7 @@ export default function DentalCasePanel({
                 <Typography variant="body2" fontWeight={800} sx={{ mb: 1 }}>
                   {t(`سجّل نتيجة على السن ${tooth}`, `Record a finding on tooth ${tooth}`)}
                 </Typography>
-                <Stack direction="row" gap={1} useFlexGap flexWrap="wrap">
-                  {Object.entries(FINDINGS).map(([key, item]) => (
-                    <Button
-                      key={key}
-                      size="small"
-                      disabled={busy}
-                      variant="outlined"
-                      onClick={() => recordFinding(key)}
-                      sx={{ borderColor: item.color, color: item.color, fontWeight: 700, borderRadius: 2 }}
-                    >
-                      {isArabic ? item.label : key}
-                    </Button>
-                  ))}
-                </Stack>
+                <DentalQuickFindings tooth={tooth} isArabic={isArabic} busy={busy} onRecord={recordFinding} />
               </Box>
             )}
 

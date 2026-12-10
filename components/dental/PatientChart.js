@@ -8,6 +8,7 @@ import { db } from '@/lib/firebase';
 import { allTeeth, DENTAL_MODULES, DENTAL_TABS, FINDINGS, labelOf, toothStates } from '@/lib/dental';
 import { useDentalRecords, saveDentalRecord, deleteDentalRecord, savePeriodontalSites } from '@/lib/dentalRecords';
 import Odontogram2D from './Odontogram2D';
+import DentalQuickFindings from './DentalQuickFindings';
 import Dental3DViewer from './Dental3DViewer';
 import RecordEditor from './RecordEditor';
 import PeriodontalEntry from './PeriodontalEntry';
@@ -104,7 +105,16 @@ function File({ patientId, uid, doctor, presentation }) {
         {!tooth ? <Typography>اختر سناً لعرض الفحص أو تسجيل نتيجة.</Typography> : <><Typography variant="h6">السن {tooth}</Typography>
           {tab === 'periodontal' ? <PeriodontalEntry key={tooth} rows={rows} tooth={tooth} busy={busy} onSave={data => run(async () => { await savePeriodontalSites({...scope,tooth,...data}); setNotice('تم حفظ قياسات اللثة'); })}/> : <>
             <Typography>الأسطح المختارة • {surfaces.join('، ') || 'السن بالكامل'}</Typography>
-            <Stack direction="row" gap={1} flexWrap="wrap">{Object.entries(FINDINGS).map(([finding,f]) => <Button size="small" key={finding} variant="outlined" sx={{borderColor:f.color}} disabled={busy} onClick={() => run(async () => { await save('chart',{tooth,finding,surfaces:['missing','implant','crown','bridge','sound'].includes(finding) ? [] : surfaces,notes:''}); setSurfaces([]); setNotice('تم تسجيل ' + f.label + ' للسن ' + tooth); })}>{f.label}</Button>)}</Stack>
+            <DentalQuickFindings
+              tooth={tooth}
+              surfaces={surfaces}
+              busy={busy}
+              onRecord={(finding, nextSurfaces) => run(async () => {
+                await save('chart', { tooth, finding, surfaces: nextSurfaces, notes: '' });
+                setSurfaces([]);
+                setNotice('تم تسجيل ' + (FINDINGS[finding]?.label || finding) + ' للسن ' + tooth);
+              })}
+            />
             <Stack direction="row" flexWrap="wrap"><Button onClick={() => edit('chart',null,{tooth,surfaces})}>إضافة نتيجة فحص</Button><Button onClick={() => changeTab('periodontal')}>قياسات اللثة</Button><Button onClick={() => edit('plans',null,{tooth})}>إضافة لخطة العلاج</Button></Stack>
             {list.length ? list.map(recordCard) : <Typography>لا توجد نتائج مسجلة لهذا السن.</Typography>}
           </>}

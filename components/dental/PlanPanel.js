@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Button, LinearProgress, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, LinearProgress, Paper, Stack, Typography } from '@mui/material';
 import { allTeeth, DENTAL_MODULES, doctorProcedures, FINDINGS, labelOf, planFinance, toothStates } from '@/lib/dental';
 import { askShafy } from '@/lib/clinic/server';
 import { planItems, printQuote, quoteText } from './quote';
@@ -34,7 +34,7 @@ export default function PlanPanel({ records, doctor, patient, patientName, prese
     if (!res.success) throw new Error(res.error);
     setExplanation(res.text);
   }
-  return <Stack spacing={2}>
+  return <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(290px, 350px) minmax(0, 1fr)' }, gap: 2, alignItems: 'start' }}>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={1.5}>
       <Stack direction="row" gap={4} flexWrap="wrap">{[['الإجمالي',fin.total],['المدفوع',fin.paid],['المتبقي',fin.remaining]].map(([key,n]) => <div key={key}><Typography color="text.secondary" variant="caption">{key}</Typography><Typography fontWeight={700}>{n.toLocaleString()} ج.م</Typography></div>)}</Stack>
       <LinearProgress variant="determinate" value={fin.count ? fin.completed * 100 / fin.count : 0}/><Typography variant="caption">اكتمل {fin.completed} من {fin.count} بنود</Typography>
@@ -44,6 +44,7 @@ export default function PlanPanel({ records, doctor, patient, patientName, prese
       </Stack>
       {!presentation && records.filter(r => r.kind === 'payments').map(r => <Button key={r.id} onClick={() => edit('payments',r)}>{DENTAL_MODULES.payments.title_of(r)} • {r.date}</Button>)}
     </Stack></Paper>
+    <Stack spacing={2}>
     {presentation ? <>
       {!items.length && <Typography>لا توجد بنود في خطة العلاج.</Typography>}
       {Array.from(new Set(items.map(r => r.phase || 'الخطة'))).map(phase => <Stack spacing={1} key={phase}><Typography variant="h6">{phase}</Typography>
@@ -56,5 +57,6 @@ export default function PlanPanel({ records, doctor, patient, patientName, prese
         {!!draft.length && <Button disabled={busy} onClick={() => run(async () => { for (const r of draft) { await save('plans',r); setDraft(current => current.filter(item => item !== r)); } setDraft(null); })}>إضافة البنود المقترحة بعد المراجعة</Button>}</Alert>}
       {explanation && <Alert severity="info"><Typography whiteSpace="pre-line">{explanation}</Typography><Button onClick={() => whatsapp(explanation)}>مشاركة الشرح عبر واتساب</Button></Alert>}
     </>}
-  </Stack>;
+    </Stack>
+  </Box>;
 }

@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Alert, Box, Button, Checkbox, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import Odontogram2D from './Odontogram2D';
-import { ANESTHETICS, anestheticDose, FINDINGS, POST_OP, doctorProcedures, labelOf, todayKey, toothStates } from '@/lib/dental';
+import { ANESTHETICS, anestheticDose, POST_OP, doctorProcedures, labelOf, todayKey, toothStates } from '@/lib/dental';
+import DentalQuickFindings from './DentalQuickFindings';
 import { deleteDentalRecord, saveDentalRecord } from '@/lib/dentalRecords';
 
 export default function DentalVisitPanel({ doctor, doctorUid, patient, patientId, appointment, rows, onProceduresChange, isArabic }) {
@@ -66,7 +67,13 @@ export default function DentalVisitPanel({ doctor, doctorUid, patient, patientId
     {error && <Alert severity="error">{error}</Alert>}
     <Odontogram2D records={rows} states={states} selected={tooth} selectedSurfaces={surfaces} onSelect={selectTooth}
       onToggleSurface={(code, reset) => setSurfaces(prev => reset ? [code] : prev.includes(code) ? prev.filter(x => x !== code) : [...prev,code])} />
-    {tooth && <Box>{Object.entries(FINDINGS).map(([key, f]) => <Button key={key} disabled={busy} onClick={() => run(() => save('chart',{tooth,finding:key,surfaces:['missing','implant','crown','bridge','sound'].includes(key) ? [] : surfaces,notes:''}))}>{isArabic ? f.label : key}</Button>)}</Box>}
+    {tooth && <DentalQuickFindings
+      tooth={tooth}
+      surfaces={surfaces}
+      isArabic={isArabic}
+      busy={busy}
+      onRecord={(finding, nextSurfaces) => run(() => save('chart', { tooth, finding, surfaces: nextSurfaces, notes: '' }))}
+    />}
     <TextField select label={t('الإجراء المنفذ', 'Performed procedure')} value={procedureKey} onChange={e => setProcedureKey(e.target.value)}>
       <MenuItem value="">—</MenuItem>{procedures.map(p => <MenuItem key={p.key} value={p.key}>{p.label}</MenuItem>)}
     </TextField>
