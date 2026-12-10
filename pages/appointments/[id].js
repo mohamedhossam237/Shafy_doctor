@@ -40,6 +40,8 @@ import { updateDoc } from '@/lib/offlineFirestore';
 import { dentalBookingLabel, getAppointmentTypeInfo } from '@/lib/appointmentUtils';
 import AppointmentQueueCard from '@/components/clinic/AppointmentQueueCard';
 import AttachmentsGallery from '@/components/clinic/AttachmentsGallery';
+import DentalCasePanel from '@/components/dental/DentalCasePanel';
+import { useAuth } from '@/providers/AuthProvider';
 
 /* ---------- helpers ---------- */
 const toDate = (v) => (v?.toDate ? v.toDate() : new Date(v));
@@ -131,6 +133,7 @@ function getRelationLabel(relation, isArabic) {
 export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
   const router = useRouter();
   const { id } = router.query || {};
+  const { isDentist, doctorUid } = useAuth();
   const isAr = React.useMemo(() => {
     const q = router?.query || {};
     if (q.lang) return String(q.lang).toLowerCase().startsWith('ar');
@@ -350,7 +353,14 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
                         );
                       })()}
                   </Stack>
-                  {appt?.procedure && <Typography>{dentalBookingLabel(appt, isAr)}</Typography>}
+                  {appt?.procedure && (
+                    <Chip
+                      size="small"
+                      color="primary"
+                      label={dentalBookingLabel(appt, isAr)}
+                      sx={{ alignSelf: 'start', fontWeight: 800 }}
+                    />
+                  )}
                   {queueNo && (
                     <Typography variant="body2" color="text.secondary">
                       {t('Serial Number', 'الرقم التسلسلي')}: #{formatNumber(queueNo, isAr)}
@@ -399,6 +409,18 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
           </Stack>
 
           {appt ? <AppointmentQueueCard appointment={appt} isArabic={isAr} /> : null}
+
+          {isDentist && appt && getPatientId(appt) ? (
+            <DentalCasePanel
+              patientId={getPatientId(appt)}
+              patientName={appt.patientName || ''}
+              doctorUid={doctorUid || appt.doctorUID || appt.doctorId || appt.doctorUid}
+              isArabic={isAr}
+              appointmentId={appt.id}
+              appointment={appt}
+              editable
+            />
+          ) : null}
 
           {/* Main Card */}
           <Paper elevation={2} sx={{ p: 3, borderRadius: 3 }}>
@@ -587,7 +609,7 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
                   </Typography>
                   <Button
                     component={Link}
-                    href={`/prescription/new?appointmentId=${id}${(appt?.patientId || appt?.patientUID || appt?.patientID) ? `&patientId=${appt.patientId || appt.patientUID || appt.patientID}` : ''}${isAr ? '&lang=ar' : ''}`}
+                    href={`/prescription/new?appointmentId=${id}${(appt?.patientId || appt?.patientUID || appt?.patientID) ? `&patientId=${appt.patientId || appt.patientUID || appt.patientID}` : ''}${appt?.tooth ? `&tooth=${appt.tooth}` : ''}${isAr ? '&lang=ar' : '&lang=en'}`}
                     variant="outlined"
                     size="small"
                     startIcon={<AddIcon />}

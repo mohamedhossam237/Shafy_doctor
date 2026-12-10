@@ -65,14 +65,35 @@ import { addDoc, updateDoc } from '@/lib/offlineFirestore';
 import AppLayout from '@/components/AppLayout';
 import Protected from '@/components/Protected';
 import { useAuth } from '@/providers/AuthProvider';
+import DentalCasePanel from '@/components/dental/DentalCasePanel';
+import { allTeeth, FINDINGS, isDentistProfile, NOTE_TEMPLATES, RX_PRESETS, toothStates } from '@/lib/dental';
+import { useDentalRecords } from '@/lib/dentalRecords';
 import { EgyptianDrugHelperStrip, EgyptianDrugAlternativesDialog } from '@/components/ai/EgyptianDrugHelper';
 import ClinicalCalculatorsDialog from '@/components/ai/ClinicalCalculatorsDialog';
 import { checkMedicationSafetyWeb } from '@/lib/proactiveAI';
 import { fetchPatientLabHistory, findLatestCreatinine } from '@/lib/labTrends';
 
+const DENTAL_TEMPLATE_LABELS = {
+  exam: 'Full exam',
+  filling: 'Composite filling',
+  extraction: 'Extraction',
+  rct: 'Root canal',
+  hygiene: 'Cleaning & polish',
+  crown: 'Crown prep',
+};
+
+const DENTAL_RX_LABELS = {
+  extraction: 'Post-extraction',
+  abscess: 'Abscess / infection',
+  pain: 'Nerve pain',
+  allergy: 'Penicillin allergy',
+  perio: 'Gum treatment',
+  implant: 'Implant / surgery',
+};
+
 export default function NewPrescriptionPage() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, isDentist, doctorUid } = useAuth();
 
   const isArabic = React.useMemo(() => {
     const q = router?.query || {};
@@ -110,6 +131,7 @@ export default function NewPrescriptionPage() {
     findings: '',
     procedures: '',
     chiefComplaint: '',
+    tooth: '',
     vitalsBP: '',
     vitalsHR: '',
     vitalsTemp: '',
@@ -160,6 +182,31 @@ export default function NewPrescriptionPage() {
   const [altDialog, setAltDialog] = React.useState({ open: false, index: -1, drugName: '', matched: null });
   const [checkingSafety, setCheckingSafety] = React.useState(false);
   const [safetyReport, setSafetyReport] = React.useState(null);
+
+  // Dental file of the selected patient — shown to dentists and used as AI context.
+  const dental = useDentalRecords({
+    doctorUid: isDentist ? (doctorUid || user?.uid) : null,
+    patientId: selectedPatient?.id || null,
+  });
+  const dentalToothStates = React.useMemo(() => toothStates(dental.rows), [dental.rows]);
+  const dentalChartText = React.useMemo(() => Object.values(dentalToothStates)
+    .filter((row) => row.finding && row.finding !== 'sound')
+    .map((row) => `${row.tooth}: ${FINDINGS[row.finding]?.label || row.finding}${row.surfaces?.length ? ` (${row.surfaces.join('')})` : ''}`)
+    .join('، '), [dentalToothStates]);
+  const dentalPlanText = React.useMemo(() => dental.rows
+    .filter((row) => row.kind === 'plans' && row.status !== 'declined')
+    .map((row) => `${row.procedure}${row.tooth ? ` (${row.tooth})` : ''} ${Number(row.estimate || 0)} EGP`)
+    .join('، '), [dental.rows]);
+  const dentalContext = isDentist
+    ? [dentalChartText && `dental chart (FDI): ${dentalChartText}`, dentalPlanText && `treatment plan: ${dentalPlanText}`].filter(Boolean).join('; ')
+    : '';
+
+  // A dental appointment can deep-link here with the tooth already chosen.
+  React.useEffect(() => {
+    const queryTooth = router.query?.tooth;
+    if (!isDentist || typeof queryTooth !== 'string' || !allTeeth.includes(queryTooth)) return;
+    setForm((current) => (current.tooth ? current : { ...current, tooth: queryTooth }));
+  }, [isDentist, router.query?.tooth]);
 
   React.useEffect(() => {
     if (!selectedPatient?.id || !user?.uid) {
@@ -252,10 +299,13 @@ export default function NewPrescriptionPage() {
         
         if (docSnap.exists()) {
           const data = docSnap.data();
+          // Dentists always get dental-oriented AI prompt examples, even when the
+          // profile has no free-text specialty recorded.
+          const dental = isDentistProfile(data);
           setDoctorSpecialty({
-            key: data.specialty_key || '',
-            ar: data.specialty_ar || '',
-            en: data.specialty_en || '',
+            key: data.specialty_key || (dental ? 'dentistry' : ''),
+            ar: data.specialty_ar || (dental ? 'طب الأسنان' : ''),
+            en: data.specialty_en || (dental ? 'Dentistry' : ''),
           });
         }
       } catch (err) {
@@ -772,14 +822,17 @@ export default function NewPrescriptionPage() {
       
       const specialtyName = isArabic ? doctorSpecialty.ar : doctorSpecialty.en;
       const specialtyKey = doctorSpecialty.key;
+      const dentalHint = dentalContext
+        ? ` The patient's dental file: ${dentalContext}. Base the examples on these recorded findings and procedures.`
+        : '';
       
       // Field-specific prompts with specialty - generate mockups directly
       // Note: titleAr and titleEn are auto-generated, not via suggestions
       const fieldPrompts = {
-        chiefComplaint: `Generate 5 professional chief complaint mockup/template examples for a ${specialtyName} (${specialtyKey}) specialist. These should be complete, ready-to-use sentences that a ${specialtyName} doctor would typically document. Return a JSON array of 5 complete mockup sentences in ${isArabic ? 'Arabic' : 'English'}.`,
-        diagnosis: `Generate 5 professional diagnosis mockup/template examples for a ${specialtyName} (${specialtyKey}) specialist. Include common diagnoses with ICD codes if relevant. Return a JSON array of 5 complete diagnosis statements in ${isArabic ? 'Arabic' : 'English'}.`,
-        findings: `Generate 5 clinical examination findings mockup/template examples for a ${specialtyName} (${specialtyKey}) specialist. These should be complete findings statements that a ${specialtyName} doctor would typically document. Return a JSON array of 5 complete findings statements in ${isArabic ? 'Arabic' : 'English'}.`,
-        procedures: `Generate 5 medical procedures/treatments mockup/template examples for a ${specialtyName} (${specialtyKey}) specialist. Include common procedures with CPT codes if relevant. Return a JSON array of 5 complete procedure statements in ${isArabic ? 'Arabic' : 'English'}.`,
+        chiefComplaint: `Generate 5 professional chief complaint mockup/template examples for a ${specialtyName} (${specialtyKey}) specialist. These should be complete, ready-to-use sentences that a ${specialtyName} doctor would typically document. Return a JSON array of 5 complete mockup sentences in ${isArabic ? 'Arabic' : 'English'}.${dentalHint}`,
+        diagnosis: `Generate 5 professional diagnosis mockup/template examples for a ${specialtyName} (${specialtyKey}) specialist. Include common diagnoses with ICD codes if relevant. Return a JSON array of 5 complete diagnosis statements in ${isArabic ? 'Arabic' : 'English'}.${dentalHint}`,
+        findings: `Generate 5 clinical examination findings mockup/template examples for a ${specialtyName} (${specialtyKey}) specialist. These should be complete findings statements that a ${specialtyName} doctor would typically document. Return a JSON array of 5 complete findings statements in ${isArabic ? 'Arabic' : 'English'}.${dentalHint}`,
+        procedures: `Generate 5 medical procedures/treatments mockup/template examples for a ${specialtyName} (${specialtyKey}) specialist. Include common procedures with CPT codes if relevant. Return a JSON array of 5 complete procedure statements in ${isArabic ? 'Arabic' : 'English'}.${dentalHint}`,
       };
       
       // Handle dynamic fields (if any remain in the future)
@@ -975,13 +1028,16 @@ export default function NewPrescriptionPage() {
       const specialtyContext = doctorSpecialty.key 
         ? `in a ${isArabic ? doctorSpecialty.ar : doctorSpecialty.en} (${doctorSpecialty.key}) context`
         : 'in a medical context';
+      const dentalHint = dentalContext
+        ? ` The patient's dental file: ${dentalContext}.${form.tooth ? ` This note is about tooth ${form.tooth} (FDI).` : ''}`
+        : '';
       
       // Field-specific prompts with specialty
       const fieldPrompts = {
-        chiefComplaint: `Generate a professional chief complaint mockup/template based on the specialty "${isArabic ? doctorSpecialty.ar : doctorSpecialty.en}" for a patient presenting with: "${text}". Return a JSON array of 3-5 complete mockup sentences that a ${isArabic ? doctorSpecialty.ar || 'doctor' : doctorSpecialty.en || 'doctor'} would typically document.`,
-        diagnosis: `Suggest professional diagnosis mockups/templates based on the specialty "${isArabic ? doctorSpecialty.ar : doctorSpecialty.en}" for: "${text}". Include ICD codes if relevant. Return a JSON array of 3-5 complete diagnosis statements that a ${isArabic ? doctorSpecialty.ar || 'doctor' : doctorSpecialty.en || 'doctor'} would typically use.`,
-        findings: `Generate clinical examination findings mockup/template based on the specialty "${isArabic ? doctorSpecialty.ar : doctorSpecialty.en}" for: "${text}". Return a JSON array of 3-5 complete findings statements that a ${isArabic ? doctorSpecialty.ar || 'doctor' : doctorSpecialty.en || 'doctor'} would typically document.`,
-        procedures: `Suggest medical procedures/treatments mockup/template based on the specialty "${isArabic ? doctorSpecialty.ar : doctorSpecialty.en}" for: "${text}". Include CPT codes if relevant. Return a JSON array of 3-5 complete procedure statements that a ${isArabic ? doctorSpecialty.ar || 'doctor' : doctorSpecialty.en || 'doctor'} would typically document.`,
+        chiefComplaint: `Generate a professional chief complaint mockup/template based on the specialty "${isArabic ? doctorSpecialty.ar : doctorSpecialty.en}" for a patient presenting with: "${text}". Return a JSON array of 3-5 complete mockup sentences that a ${isArabic ? doctorSpecialty.ar || 'doctor' : doctorSpecialty.en || 'doctor'} would typically document.${dentalHint}`,
+        diagnosis: `Suggest professional diagnosis mockups/templates based on the specialty "${isArabic ? doctorSpecialty.ar : doctorSpecialty.en}" for: "${text}". Include ICD codes if relevant. Return a JSON array of 3-5 complete diagnosis statements that a ${isArabic ? doctorSpecialty.ar || 'doctor' : doctorSpecialty.en || 'doctor'} would typically use.${dentalHint}`,
+        findings: `Generate clinical examination findings mockup/template based on the specialty "${isArabic ? doctorSpecialty.ar : doctorSpecialty.en}" for: "${text}". Return a JSON array of 3-5 complete findings statements that a ${isArabic ? doctorSpecialty.ar || 'doctor' : doctorSpecialty.en || 'doctor'} would typically document.${dentalHint}`,
+        procedures: `Suggest medical procedures/treatments mockup/template based on the specialty "${isArabic ? doctorSpecialty.ar : doctorSpecialty.en}" for: "${text}". Include CPT codes if relevant. Return a JSON array of 3-5 complete procedure statements that a ${isArabic ? doctorSpecialty.ar || 'doctor' : doctorSpecialty.en || 'doctor'} would typically document.${dentalHint}`,
       };
       
       const prompt = fieldPrompts[field] || `Suggest relevant ${field} terms or phrases for "${text}" ${specialtyContext}. Return a JSON array of short suggestions.`;
@@ -1529,6 +1585,7 @@ export default function NewPrescriptionPage() {
         findings: '',
         procedures: '',
         chiefComplaint: '',
+        tooth: '',
         vitalsBP: '',
         vitalsHR: '',
         vitalsTemp: '',
@@ -1872,6 +1929,17 @@ export default function NewPrescriptionPage() {
         </div>
         ` : ''}
 
+        ${isDentist && (form.tooth || form.chiefComplaint || form.findings || form.diagnosis || form.procedures) ? `
+        <div class="section">
+          <div class="section-title">${t('Dental Clinical Note', 'ملاحظة سريرية سنية')}</div>
+          <p><strong>${t('Tooth (FDI)', 'السن (FDI)')}:</strong> ${form.tooth || '—'}</p>
+          ${form.chiefComplaint ? `<p><strong>${t('Chief Complaint', 'الشكوى')}:</strong> ${form.chiefComplaint}</p>` : ''}
+          ${form.findings ? `<p><strong>${t('Findings', 'الفحص')}:</strong> ${form.findings}</p>` : ''}
+          ${form.diagnosis ? `<p><strong>${t('Diagnosis', 'التشخيص')}:</strong> ${form.diagnosis}</p>` : ''}
+          ${form.procedures ? `<p><strong>${t('Procedure', 'الإجراء')}:</strong> ${form.procedures}</p>` : ''}
+        </div>
+        ` : ''}
+
         <div class="footer">
           <div class="signature">
             <p><strong>${t('Doctor', 'الطبيب')}:</strong> ${doctorName}</p>
@@ -2201,6 +2269,21 @@ export default function NewPrescriptionPage() {
               )}
             </Paper>
 
+            {isDentist && selectedPatient ? (
+              <DentalCasePanel
+                patientId={selectedPatient.id}
+                patientName={selectedPatient.name || ''}
+                doctorUid={doctorUid || user?.uid}
+                isArabic={isArabic}
+                appointmentId={router.query.appointmentId || ''}
+                sx={{ mb: 2.5 }}
+                onInsert={(field, text) => setForm((current) => ({
+                  ...current,
+                  [field]: current[field] ? `${current[field]}\n${text}` : text,
+                }))}
+              />
+            ) : null}
+
             {/* 2. Clinical Section */}
             <Paper
               id="rx-sec-clinical"
@@ -2237,7 +2320,60 @@ export default function NewPrescriptionPage() {
                   </Typography>
                 </Box>
               </Stack>
+              {isDentist && (
+                <Box sx={{ mb: 2.5 }}>
+                  <Typography variant="body2" fontWeight={800} sx={{ mb: 1 }}>
+                    {t('Dental note templates', 'قوالب تقارير الأسنان')}
+                  </Typography>
+                  <Stack direction="row" gap={1} useFlexGap flexWrap="wrap">
+                    {NOTE_TEMPLATES.map((template) => (
+                      <Button
+                        key={template.key}
+                        size="small"
+                        variant="outlined"
+                        sx={{ borderRadius: 2.5, fontWeight: 700 }}
+                        onClick={() => {
+                          const written = [form.chiefComplaint, form.findings, form.diagnosis, form.procedures]
+                            .some((value) => String(value || '').trim());
+                          if (written && !window.confirm(t(
+                            'This replaces the clinical text already written. Continue?',
+                            'هيتم استبدال النص السريري المكتوب. تكمل؟'
+                          ))) return;
+                          setForm((current) => ({
+                            ...current,
+                            chiefComplaint: template.complaint,
+                            findings: template.findings,
+                            diagnosis: template.diagnosis,
+                            procedures: template.plan,
+                          }));
+                        }}
+                      >
+                        {isArabic ? template.label : DENTAL_TEMPLATE_LABELS[template.key] || template.label}
+                      </Button>
+                    ))}
+                  </Stack>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+                    {t('Pick a template to fill the complaint, findings, diagnosis and procedure, then edit it.',
+                      'اختار قالب يملأ الشكوى والفحص والتشخيص والإجراء، وبعدها عدّل عليه.')}
+                  </Typography>
+                </Box>
+              )}
               <Grid container spacing={2}>
+                {isDentist && (
+                  <Grid item xs={12} sm={6} md={4}>
+                    <TextField
+                      select
+                      fullWidth
+                      label={t('Tooth (FDI)', 'السن (FDI)')}
+                      value={form.tooth}
+                      onChange={handleFormChange('tooth')}
+                      helperText={t('Optional — attaches the report to one tooth', 'اختياري — يربط التقرير بسن واحد')}
+                    >
+                      <MenuItem value="">—</MenuItem>
+                      {allTeeth.map((tooth) => <MenuItem key={tooth} value={tooth}>{tooth}</MenuItem>)}
+                    </TextField>
+                  </Grid>
+                )}
                 <Grid item xs={12} md={6}>
                   <AISuggestionsBox 
                     field="chiefComplaint" 
@@ -2259,7 +2395,7 @@ export default function NewPrescriptionPage() {
                     onSelect={(val) => insertSuggestion('diagnosis', val)} 
                   />
                   <TextField
-                    label={t('Diagnosis (ICD if available)', 'التشخيص (إن وُجد ICD)')}
+                    label={isDentist ? t('Dental diagnosis', 'التشخيص السني') : t('Diagnosis (ICD if available)', 'التشخيص (إن وُجد ICD)')}
                     fullWidth
                     value={form.diagnosis}
                     onChange={handleFormChange('diagnosis')}
@@ -2274,7 +2410,7 @@ export default function NewPrescriptionPage() {
                     onSelect={(val) => insertSuggestion('findings', val)} 
                   />
                   <TextField
-                    label={t('Findings / Examination', 'النتائج / الفحص')}
+                    label={isDentist ? t('Examination & chart findings', 'الفحص ونتائج المخطط') : t('Findings / Examination', 'النتائج / الفحص')}
                     fullWidth
                     multiline
                     minRows={3}
@@ -2291,7 +2427,7 @@ export default function NewPrescriptionPage() {
                     onSelect={(val) => insertSuggestion('procedures', val)} 
                   />
                   <TextField
-                    label={t('Procedures (CPT if available)', 'الإجراءات (إن وُجد CPT)')}
+                    label={isDentist ? t('Performed procedure / treatment', 'الإجراء / العلاج المنفذ') : t('Procedures (CPT if available)', 'الإجراءات (إن وُجد CPT)')}
                     fullWidth
                     multiline
                     minRows={3}
@@ -2607,6 +2743,34 @@ export default function NewPrescriptionPage() {
                   {t('Add Drug', 'إضافة دواء')}
                 </Button>
               </Stack>
+
+              {isDentist && (
+                <Box sx={{ mb: 1.5 }}>
+                  <Typography variant="body2" fontWeight={800} sx={{ mb: 1 }}>
+                    {t('Dental prescriptions', 'روشتات الأسنان الجاهزة')}
+                  </Typography>
+                  <Stack direction="row" gap={1} useFlexGap flexWrap="wrap">
+                    {RX_PRESETS.map((preset) => (
+                      <Button
+                        key={preset.key}
+                        size="small"
+                        variant="outlined"
+                        color="success"
+                        sx={{ borderRadius: 2.5, fontWeight: 700 }}
+                        onClick={() => {
+                          if (medicationsList.some((med) => med.name?.trim()) && !window.confirm(t(
+                            'This replaces the medications already added. Continue?',
+                            'هيتم استبدال الأدوية المكتوبة. تكمل؟'
+                          ))) return;
+                          setMedicationsList(preset.meds.map((med) => ({ ...med, notes: '' })));
+                        }}
+                      >
+                        {isArabic ? preset.label : DENTAL_RX_LABELS[preset.key] || preset.label}
+                      </Button>
+                    ))}
+                  </Stack>
+                </Box>
+              )}
 
               <Stack spacing={2}>
                 {medicationsList.map((m, idx) => (

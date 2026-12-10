@@ -37,6 +37,14 @@ export default function ReportViewDialog({ open, onClose, report, isAr }) {
           </Typography>
 
           <Divider />
+          {report.tooth && (
+            <Chip
+              label={`${t('Tooth (FDI)', 'السن (FDI)')}: ${report.tooth}`}
+              color="primary"
+              variant="outlined"
+              sx={{ alignSelf: 'start', fontWeight: 800 }}
+            />
+          )}
           {report.chiefComplaint && (
             <>
               <Typography variant="subtitle2" fontWeight={700}>{t('Chief Complaint', 'الشكوى الرئيسية')}</Typography>

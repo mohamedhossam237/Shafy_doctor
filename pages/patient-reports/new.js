@@ -25,9 +25,12 @@ import DescriptionRoundedIcon from '@mui/icons-material/DescriptionRounded';
 import AppLayout from '@/components/AppLayout';
 import Protected from '@/components/Protected';
 import AddLabReportDialog from '@/components/reports/AddLabReportDialog';
+import DentalToothIcon from '@/components/DentalToothIcon';
+import { useAuth } from '@/providers/AuthProvider';
 
 export default function NewPatientReportPage() {
   const router = useRouter();
+  const { isDentist } = useAuth();
 
   const isArabic = React.useMemo(() => {
     const q = router?.query || {};
@@ -81,16 +84,21 @@ export default function NewPatientReportPage() {
       accent: '#2563eb',
       gradient: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
       softBg: '#eff6ff',
-      badge: t('Most Used', 'الأكثر استخداماً'),
-      title: t('Clinical Report & Prescription', 'وصفة طبية وتقرير سريري'),
-      subtitle: t(
-        'Full clinical consultation with diagnosis, quick vitals presets, smart drug autocomplete, requested labs, print & WhatsApp.',
-        'تقرير سريري وروشتة متكاملة مع التشخيص، العلامات الحيوية السريعة، البحث الذكي للأدوية، الفحوصات، الطباعة ومشاركة واتساب.'
-      ),
-      features: isArabic
-        ? ['اقتراحات ذكية AI', 'جرعات سريعة بضغطة واحدة', 'طباعة وواتساب']
-        : ['AI Suggestions', '1-Tap Dose Chips', 'Print & WhatsApp'],
-      cta: t('Start Prescription', 'بدء كتابة الوصفة'),
+      badge: isDentist ? t('Dental', 'أسنان') : t('Most Used', 'الأكثر استخداماً'),
+      title: isDentist ? t('Dental Report & Prescription', 'تقرير وروشتة أسنان') : t('Clinical Report & Prescription', 'وصفة طبية وتقرير سريري'),
+      subtitle: isDentist
+        ? t(
+            'Dental clinical note with the tooth, chart findings, treatment plan, medications and post-op instructions — ready to print or share.',
+            'تقرير سريري سني بالسن ونتائج المخطط وخطة العلاج والأدوية وتعليمات ما بعد الإجراء — جاهز للطباعة والمشاركة.'
+          )
+        : t(
+            'Full clinical consultation with diagnosis, quick vitals presets, smart drug autocomplete, requested labs, print & WhatsApp.',
+            'تقرير سريري وروشتة متكاملة مع التشخيص، العلامات الحيوية السريعة، البحث الذكي للأدوية، الفحوصات، الطباعة ومشاركة واتساب.'
+          ),
+      features: isDentist
+        ? (isArabic ? ['قوالب أسنان جاهزة', 'ملف الأسنان والخطة', 'روشتات أسنان'] : ['Dental templates', 'Chart & plan', 'Dental Rx'])
+        : (isArabic ? ['اقتراحات ذكية AI', 'جرعات سريعة بضغطة واحدة', 'طباعة وواتساب'] : ['AI Suggestions', '1-Tap Dose Chips', 'Print & WhatsApp']),
+      cta: isDentist ? t('Start dental report', 'بدء تقرير الأسنان') : t('Start Prescription', 'بدء كتابة الوصفة'),
     },
     {
       key: 'lab',
@@ -111,6 +119,25 @@ export default function NewPatientReportPage() {
       cta: t('Open Lab Entry', 'فتح إدخال التحليل'),
     },
   ];
+
+  if (isDentist) {
+    options.push({
+      key: 'dental',
+      onClick: () => router.push(withLang('/dental/cases')),
+      icon: <DentalToothIcon sx={{ fontSize: 32, color: '#ffffff' }} />,
+      accent: '#0e7490',
+      gradient: 'linear-gradient(135deg, #0e7490 0%, #0d9488 100%)',
+      softBg: '#ecfeff',
+      badge: t('Dentist workspace', 'مساحة الأسنان'),
+      title: t('Dental file & treatment plan', 'ملف الأسنان وخطة العلاج'),
+      subtitle: t(
+        'Open the patient chart, record findings on the odontogram and build the treatment plan with prices.',
+        'افتح مخطط المريض، سجّل النتائج على المخطط وابنِ خطة العلاج بالأسعار.'
+      ),
+      features: isArabic ? ['مخطط 2D/3D', 'اللثة والأشعة', 'الخطة والأسعار'] : ['2D/3D chart', 'Perio & imaging', 'Plan & pricing'],
+      cta: t('Open dental cases', 'افتح حالات الأسنان'),
+    });
+  }
 
   return (
     <Protected>
