@@ -100,8 +100,8 @@ const ROUTE_META = [
   },
   {
     match: (p) => p.startsWith('/finance'),
-    ar: { title: 'الإدارة المالية اليومية', subtitle: 'متابعة الإيرادات، الكشوفات، والخدمات الإضافية' },
-    en: { title: 'Daily Clinic Finance', subtitle: 'Track daily income, consultations, and extra fees' },
+    ar: { title: 'حسابات العيادة', subtitle: 'التحصيل والمصروفات والمستحقات حسب الفترة والعيادة' },
+    en: { title: 'Clinic Finance', subtitle: 'Collections, expenses, and balances by period and clinic' },
   },
   {
     match: (p) => p.startsWith('/labs'),
@@ -317,7 +317,7 @@ export default function AppLayout({
   const secondaryMenu = React.useMemo(
     () => [
       { label: isArabic ? 'إحصائيات وتقارير العيادة' : 'Clinic Analytics', href: '/clinic-reports', icon: BarChartRoundedIcon },
-      { label: isArabic ? 'المالية اليومية' : 'Daily Finance', href: '/finance/daily', icon: AccountBalanceWalletRoundedIcon },
+      { label: isArabic ? 'التقارير المالية' : 'Financial Reports', href: '/finance/daily', icon: AccountBalanceWalletRoundedIcon },
       { label: isArabic ? 'المختبرات والفحوصات' : 'Labs & Tests', href: '/labs', icon: BiotechRoundedIcon },
       { label: isArabic ? 'التسويق والمقالات' : 'Marketing & Blog', href: '/marketing', icon: CampaignRoundedIcon },
       ...(isDentist ? [{ label: isArabic ? 'الإجراءات والأسعار' : 'Procedures & Pricing', href: '/dental/procedures', icon: DentalToothIcon }] : []),

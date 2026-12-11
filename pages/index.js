@@ -55,7 +55,8 @@ import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
 import globalCache, { readSessionCache, writeSessionCache } from '@/lib/cache';
 import QueueBoard from '@/components/clinic/QueueBoard';
 import FollowUpCard from '@/components/clinic/FollowUpCard';
-import { subscribeDayAppointments, collectedAmount, toYMD } from '@/lib/clinic/queue';
+import { subscribeDayAppointments, toYMD } from '@/lib/clinic/queue';
+import { prepareFinanceData } from '@/mobile_app/src/lib/financeReport';
 import { subscribeUnseenByPatient } from '@/lib/clinic/attachments';
 import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
 
@@ -406,10 +407,14 @@ export default function DashboardIndexPage() {
     if (!user?.uid) return undefined;
     return subscribeUnseenByPatient(user.uid, setUnseenByPatient);
   }, [user?.uid]);
-  const todayMoney = React.useMemo(() => ({
-    tracksPayment: liveToday.some((a) => a.paymentStatus),
-    collected: liveToday.reduce((sum, a) => sum + collectedAmount(a), 0),
-  }), [liveToday]);
+  const todayMoney = React.useMemo(() => {
+    const recorded = prepareFinanceData(liveToday, [], []).appointments
+      .filter((appointment) => appointment.paidAt && appointment.received !== null);
+    return {
+      tracksPayment: recorded.length > 0,
+      collected: recorded.reduce((sum, appointment) => sum + appointment.received, 0) / 100,
+    };
+  }, [liveToday]);
 
   const withLang = React.useCallback(
     (path) => (isArabic ? `${path}${path.includes('?') ? '&' : '?'}lang=ar` : `${path}${path.includes('?') ? '&' : '?'}lang=en`),
@@ -512,8 +517,6 @@ export default function DashboardIndexPage() {
         const resolvedName = isArabic
           ? dData?.name_ar || dData?.name_en || 'الطبيب'
           : dData?.name_en || dData?.name_ar || 'Doctor';
-        const checkupPrice = Number(dData?.checkupPrice || 0);
-        const followUpPrice = Number(dData?.followUpPrice || 0);
 
         const hours = normalizeHoursFromAny(dData);
         let foundAm = false;
@@ -628,40 +631,25 @@ export default function DashboardIndexPage() {
         let followupRevenue = 0;
         let additionalRevenue = 0;
 
-        todayAll.forEach((r) => {
-          const status = String(r.status || '').toLowerCase();
-          if (status !== 'completed' && status !== 'confirmed' && status !== 'arrived') return;
-
-          const typeInfo = getAppointmentTypeInfo(r, false);
+        const appointmentsWithFees = prepareFinanceData(todayAll, [], []).appointments;
+        appointmentsWithFees.forEach((appointment, index) => {
+          if (appointment.inactive || appointment.amount === null) return;
+          const typeInfo = getAppointmentTypeInfo(todayAll[index], false);
           const isFollowUp = typeInfo.color === 'secondary';
-
-          let extra = Number(r.additionalFees || 0);
-          if (Array.isArray(r.extraFees)) {
-            extra += r.extraFees.reduce((sum, fee) => sum + Number(fee.amount || 0), 0);
-          } else if (typeof r.extraFees === 'number') {
-            extra += r.extraFees;
-          }
-
-          let basePrice = Number(r.doctorPrice || r.checkupFee || r.price || r.fee || 0);
-          if (basePrice === 0 && r.totalAmount && Number(r.totalAmount) > 0) {
-            const totalAmount = Number(r.totalAmount);
-            basePrice = extra > 0 ? Math.max(0, totalAmount - extra) : totalAmount;
-          }
-          if (basePrice === 0) {
-            basePrice = isFollowUp ? followUpPrice : checkupPrice;
-          }
+          const extras = Math.min(appointment.extras, appointment.amount);
+          const basePrice = appointment.amount - extras;
 
           if (isFollowUp) followupRevenue += basePrice;
           else checkupRevenue += basePrice;
-          additionalRevenue += extra;
+          additionalRevenue += extras;
         });
 
-        const totalIncome = checkupRevenue + followupRevenue + additionalRevenue;
+        const totalIncome = (checkupRevenue + followupRevenue + additionalRevenue) / 100;
         const currentRevenueDetails = {
           total: totalIncome,
-          checkup: checkupRevenue,
-          followup: followupRevenue,
-          additional: additionalRevenue,
+          checkup: checkupRevenue / 100,
+          followup: followupRevenue / 100,
+          additional: additionalRevenue / 100,
         };
 
         // Batch state updates together
@@ -1067,7 +1055,7 @@ export default function DashboardIndexPage() {
                   </div>
                   <div>
                     <div style={{ fontSize: '0.69rem', color: '#64748b', fontWeight: 800 }}>
-                      {isArabic ? 'إيرادات اليوم' : "Today's Revenue"}
+                      {isArabic ? 'رسوم مواعيد اليوم المسجّلة' : "Recorded Fees for Today's Bookings"}
                     </div>
                     <div style={{ fontSize: '0.94rem', fontWeight: 900, color: '#15803d' }}>
                       {formatAmount(revenueDetails.total)} {currencyLabel}
@@ -1075,7 +1063,7 @@ export default function DashboardIndexPage() {
                   </div>
                 </div>
                 <Link
-                  href={withLang('/finance/daily')}
+                  href={withLang('/finance/daily?period=today')}
                   style={{
                     fontSize: '0.72rem',
                     fontWeight: 900,
@@ -1133,15 +1121,15 @@ export default function DashboardIndexPage() {
             delay={0.15}
           />
           <KpiCard
-            title={isArabic ? 'إيرادات اليوم' : "Today's Revenue"}
+            title={isArabic ? 'رسوم مواعيد اليوم المسجّلة' : "Recorded Fees for Today's Bookings"}
             value={loading ? '—' : `${formatAmount(revenueDetails.total)}`}
             subtext={todayMoney.tracksPayment
-              ? (isArabic ? `المحصّل فعلاً: ${formatAmount(todayMoney.collected)} ${currencyLabel}` : `Collected: ${formatAmount(todayMoney.collected)} ${currencyLabel}`)
-              : (isArabic ? `إجمالي الدخل اليومي (${currencyLabel})` : `Daily clinic income (${currencyLabel})`)}
+              ? (isArabic ? `المحصّل لمواعيد اليوم · ${formatAmount(todayMoney.collected)} ${currencyLabel}` : `Collected for today's bookings · ${formatAmount(todayMoney.collected)} ${currencyLabel}`)
+              : currencyLabel}
             icon={<AttachMoneyRoundedIcon sx={{ fontSize: 22 }} />}
             accent="#d97706"
             softBg="#fef3c7"
-            href="/clinic-reports"
+            href="/finance/daily?period=today"
             withLang={withLang}
             delay={0.2}
           />
@@ -1803,7 +1791,7 @@ export default function DashboardIndexPage() {
                   </div>
                   <div>
                     <h4 style={{ fontSize: '0.98rem', fontWeight: 900, color: '#0f172a', margin: 0 }}>
-                      {isArabic ? 'تفصيل إيرادات اليوم' : "Today's Revenue Breakdown"}
+                      {isArabic ? 'تفصيل الرسوم المسجّلة لليوم' : "Today's Recorded Fee Breakdown"}
                     </h4>
                     <span style={{ fontSize: '0.73rem', color: '#64748b', fontWeight: 600 }}>
                       {formatAmount(revenueDetails.total)} {currencyLabel}
@@ -1811,7 +1799,7 @@ export default function DashboardIndexPage() {
                   </div>
                 </div>
                 <Link
-                  href={withLang('/finance/daily')}
+                  href={withLang('/finance/daily?period=today')}
                   style={{ fontSize: '0.78rem', color: '#2563eb', fontWeight: 900, textDecoration: 'none' }}
                 >
                   {isArabic ? 'المالية ←' : 'Finance →'}

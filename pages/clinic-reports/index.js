@@ -17,17 +17,13 @@ import {
   Skeleton,
   Snackbar,
   Alert,
-  ToggleButtonGroup,
-  ToggleButton,
   Switch,
   Chip,
-  LinearProgress,
   Avatar,
   useTheme,
   alpha,
 } from '@mui/material';
 import { motion } from 'framer-motion';
-import NetAfterExpensesCard from '@/components/clinic/NetAfterExpensesCard';
 import AttachMoneyIcon from '@mui/icons-material/AttachMoney';
 import CalendarTodayIcon from '@mui/icons-material/CalendarToday';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -46,33 +42,14 @@ import { useAuth } from '@/providers/AuthProvider';
 import { db } from '@/lib/firebase';
 import {
   collection,
-  getDocs,
+  getDocsFromServer,
   query,
   where,
   doc,
   getDoc,
 } from 'firebase/firestore';
 import { updateDoc } from '@/lib/offlineFirestore';
-import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
-import { dentalAppointmentAmount, revenueByDentalProcedure } from '@/lib/dental';
-
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-} from 'recharts';
-
-const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8'];
+import { buildFinanceReport, financeMoney, prepareFinanceData } from '@/mobile_app/src/lib/financeReport';
 
 /* ---------------- utils ---------------- */
 
@@ -114,35 +91,11 @@ function normStatus(x) {
   return s || 'pending';
 }
 
-function startOfWeek(d) {
-  const x = new Date(d);
-  const day = (x.getDay() + 6) % 7; // Monday=0
-  x.setHours(0, 0, 0, 0);
-  x.setDate(x.getDate() - day);
-  return x;
-}
-function endOfWeek(d) {
-  const s = startOfWeek(d);
-  return new Date(s.getFullYear(), s.getMonth(), s.getDate() + 6, 23, 59, 59, 999);
-}
 function startOfMonth(d) {
   return new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0, 0);
 }
 function endOfMonth(d) {
   return new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
-}
-function startOfYear(d) {
-  return new Date(d.getFullYear(), 0, 1, 0, 0, 0, 0);
-}
-function endOfYear(d) {
-  return new Date(d.getFullYear(), 11, 31, 23, 59, 59, 999);
-}
-function getRangeBounds(range) {
-  const now = new Date();
-  if (range === 'week') return { start: startOfWeek(now), end: endOfWeek(now) };
-  if (range === 'year') return { start: startOfYear(now), end: endOfYear(now) };
-  // default month
-  return { start: startOfMonth(now), end: endOfMonth(now) };
 }
 function inRange(d, start, end) {
   if (!d) return false;
@@ -224,7 +177,7 @@ function StatTile({ icon, title, value, isArabic, color = 'primary', delay = 0, 
 
 export default function ClinicReportsPage() {
   const router = useRouter();
-  const { user, isDentist } = useAuth();
+  const { user } = useAuth();
   const theme = useTheme();
 
   const isArabic = React.useMemo(() => {
@@ -260,10 +213,6 @@ export default function ClinicReportsPage() {
   const [checkupPriceInput, setCheckupPriceInput] = React.useState('');
   const [followUpPriceInput, setFollowUpPriceInput] = React.useState('');
   const [allAppts, setAllAppts] = React.useState([]); // normalized: {_dt, _status, raw...}
-
-  // Financial (appointments-only) with period filter
-  const [finRange, setFinRange] = React.useState('week'); // 'week' | 'month' | 'year' - default to week
-
 
   // ---------- NEW: Extra Services (doctor-configurable) ----------
   // Will be saved under doctors/{uid}.extraServices : [{id,name_ar,name_en,price,active}]
@@ -359,12 +308,13 @@ export default function ClinicReportsPage() {
 
         // 2) load all appointments (no orderBy -> no index needed)
         const col = collection(db, 'appointments');
-        const [snapA, snapB] = await Promise.all([
-          getDocs(query(col, where('doctorUID', '==', user.uid))),
-          getDocs(query(col, where('doctorId', '==', user.uid))),
+        const [snapA, snapB, snapC] = await Promise.all([
+          getDocsFromServer(query(col, where('doctorUID', '==', user.uid))),
+          getDocsFromServer(query(col, where('doctorId', '==', user.uid))),
+          getDocsFromServer(query(col, where('doctorID', '==', user.uid))),
         ]);
         const map = new Map();
-        [...snapA.docs, ...snapB.docs].forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
+        [...snapA.docs, ...snapB.docs, ...snapC.docs].forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
 
         const rows = Array.from(map.values()).map((r) => ({
           ...r,
@@ -374,7 +324,9 @@ export default function ClinicReportsPage() {
         setAllAppts(rows);
 
         // 3) compute monthly summary tiles (current calendar month)
-        const { start, end } = getRangeBounds('month');
+        const nowInMonth = new Date();
+        const start = startOfMonth(nowInMonth);
+        const end = endOfMonth(nowInMonth);
         const monthRows = rows.filter((r) => inRange(r._dt, start, end));
 
         // Previous month for trends
@@ -496,90 +448,9 @@ export default function ClinicReportsPage() {
     })();
   }, [user?.uid, isArabic]);
 
-  // Helpers for revenue calculation
-  const tryNum = React.useCallback((...vals) => {
-    for (const v of vals) {
-      const n = Number(v);
-      if (Number.isFinite(n) && n > 0) return n;
-    }
-    return 0;
-  }, []);
-
-  const feeOf = React.useCallback((a) => {
-    if (isDentist && a.procedure) {
-      if (a._status !== 'completed' && a._status !== 'confirmed') return 0;
-      const dentalFee = dentalAppointmentAmount(a);
-      if (dentalFee !== null) return dentalFee;
-    }
-    const b = a.billing || a.bill || {};
-    const n = tryNum(
-      a.fee, a.price, a.amount, a.visitFee, a.checkupFee,
-      b.total, b.appointment, b.appointmentFee, b.consult, b.consultation,
-      a.payment?.amount
-    );
-    if (n > 0) return n;
-    const typeInfo = getAppointmentTypeInfo(a, false);
-    const isFollowUp = typeInfo.color === 'secondary';
-    // Count revenue for both completed and confirmed appointments
-    return (a._status === 'completed' || a._status === 'confirmed') ? Number((isFollowUp ? followUpPrice : checkupPrice) || 0) : 0;
-  }, [checkupPrice, followUpPrice, isDentist, tryNum]);
-
-  const procedureRevenue = React.useMemo(() => {
-    if (!isDentist) return [];
-    const { start, end } = getRangeBounds(finRange);
-    const procedures = allAppts.filter((a) => a.procedure && inRange(a._dt, start, end) && ['completed', 'confirmed'].includes(a._status));
-    return revenueByDentalProcedure(procedures, feeOf);
-  }, [allAppts, finRange, feeOf, isDentist]);
-
-  // Chart Data & Revenue Calculation
-  const chartData = React.useMemo(() => {
-    const { start, end } = getRangeBounds(finRange);
-    const filtered = allAppts.filter((a) => inRange(a._dt, start, end));
-
-    const buckets = [];
-
-    if (finRange === 'week') {
-      // 7 days
-      for (let i = 0; i < 7; i++) {
-        const d = new Date(start);
-        d.setDate(d.getDate() + i);
-        const dayName = d.toLocaleDateString(isArabic ? 'ar-EG' : 'en-US', { weekday: 'short' });
-        buckets.push({ name: dayName, value: 0, _date: d });
-      }
-      filtered.forEach(a => {
-        const dayIdx = Math.floor((a._dt.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
-        if (buckets[dayIdx]) buckets[dayIdx].value += feeOf(a);
-      });
-    } else if (finRange === 'month') {
-      // Weeks in month
-      const numWeeks = 5;
-      for (let i = 0; i < numWeeks; i++) {
-        buckets.push({ name: isArabic ? `أسبوع ${i + 1}` : `Week ${i + 1}`, value: 0 });
-      }
-      filtered.forEach(a => {
-        const dayOfMonth = a._dt.getDate() - 1;
-        const weekIdx = Math.floor(dayOfMonth / 7);
-        if (buckets[weekIdx]) buckets[weekIdx].value += feeOf(a);
-      });
-    } else {
-      // Year -> 12 months
-      for (let i = 0; i < 12; i++) {
-        const d = new Date(start.getFullYear(), i, 1);
-        const monthName = d.toLocaleDateString(isArabic ? 'ar-EG' : 'en-US', { month: 'short' });
-        buckets.push({ name: monthName, value: 0 });
-      }
-      filtered.forEach(a => {
-        const monthIdx = a._dt.getMonth();
-        if (buckets[monthIdx]) buckets[monthIdx].value += feeOf(a);
-      });
-    }
-
-    return buckets;
-  }, [allAppts, finRange, isArabic, feeOf]);
-
-  const apptRevenue = React.useMemo(() => {
-    return chartData.reduce((acc, curr) => acc + curr.value, 0);
-  }, [chartData]);
+  const recordedCollections = React.useMemo(() => buildFinanceReport(
+    prepareFinanceData(allAppts, [], []), { days: 30 },
+  ).collected, [allAppts]);
 
   const completionRate = React.useMemo(() => {
     if (!totalAppointments) return 0;
@@ -633,11 +504,11 @@ export default function ClinicReportsPage() {
       );
     }
 
-    if (apptRevenue) {
+    if (recordedCollections) {
       lines.push(
         isArabic
-          ? `إيراد المواعيد التقديري: ${Math.round(apptRevenue).toLocaleString()} جنيه خلال الفترة المختارة.`
-          : `Estimated appointment revenue: ${Math.round(apptRevenue).toLocaleString()} EGP in the selected window.`
+          ? `التحصيل المسجّل لآخر ٣٠ يومًا · ${financeMoney(recordedCollections, true)}.`
+          : `Recorded collections over the last 30 days · ${financeMoney(recordedCollections, false)}.`
       );
     }
 
@@ -670,7 +541,7 @@ export default function ClinicReportsPage() {
     }
 
     return lines;
-  }, [apptRevenue, busiestDay, completionRate, extras, growthStats.total, isArabic, missRate, totalAppointments]);
+  }, [recordedCollections, busiestDay, completionRate, extras, growthStats.total, isArabic, missRate, totalAppointments]);
 
   const savePrices = async () => {
     if (!user) return;
@@ -719,7 +590,7 @@ export default function ClinicReportsPage() {
       { label: isArabic ? 'المرضى الفريدون' : 'Unique Patients', value: formatNum(patientsSeen) },
       { label: isArabic ? 'الملغاة/الغائبة' : 'Missed/Cancelled', value: formatNum(missedAppointments) },
       { label: isArabic ? 'معدل الإتمام' : 'Completion Rate', value: `${completionRate}%` },
-      { label: isArabic ? 'إيراد المواعيد' : 'Appointment Revenue', value: `${formatNum(apptRevenue)} EGP` },
+      { label: isArabic ? 'التحصيل المسجّل (آخر ٣٠ يومًا)' : 'Recorded collections (last 30 days)', value: financeMoney(recordedCollections, isArabic) },
     ];
 
     const listItems = aiInsights.map((l) => `<li>${l}</li>`).join('');
@@ -784,7 +655,7 @@ export default function ClinicReportsPage() {
     win.focus();
   }, [
     aiInsights,
-    apptRevenue,
+    recordedCollections,
     completionRate,
     formatNum,
     isArabic,
@@ -1219,116 +1090,22 @@ export default function ClinicReportsPage() {
                   </MotionPaper>
                   {/* ---------- /Extra Services Editor ---------- */}
 
-                  {/* Financial chart (appointments-only) */}
-                  <MotionPaper
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.5, delay: 0.7 }}
-                    elevation={0}
-                    sx={{ mt: 4, p: 4, borderRadius: 4, border: '1px solid', borderColor: 'divider' }}
-                  >
-                    <Stack
-                      direction={{ xs: 'column', sm: 'row' }}
-                      alignItems={{ xs: 'flex-start', sm: 'center' }}
-                      justifyContent="space-between"
-                      spacing={1}
-                      sx={{ mb: 3 }}
-                    >
-                      <Stack direction="row" alignItems="center" spacing={2}>
-                        <Avatar sx={{ bgcolor: 'primary.light', color: 'primary.dark' }}>
-                          <AttachMoneyIcon />
-                        </Avatar>
-                        <Box>
-                          <Typography variant="h6" fontWeight={800}>
-                            {isArabic ? 'التقارير المالية' : 'Financial Reports'}
-                          </Typography>
-                          <Typography variant="body2" color="text.secondary">
-                            {isArabic ? 'إيرادات المواعيد فقط' : 'Appointments revenue only'}
-                          </Typography>
-                        </Box>
-                      </Stack>
-
-                      {/* Range selector */}
-                      <ToggleButtonGroup
-                        value={finRange}
-                        exclusive
-                        onChange={(_, v) => v && setFinRange(v)}
-                        size="small"
-                        sx={{
-                          '& .MuiToggleButton-root': {
-                            borderRadius: 2,
-                            mx: 0.5,
-                            border: '1px solid',
-                            borderColor: 'divider',
-                            '&.Mui-selected': { bgcolor: 'primary.main', color: 'white', '&:hover': { bgcolor: 'primary.dark' } }
-                          }
-                        }}
-                      >
-                        <ToggleButton value="week">{isArabic ? 'أسبوع' : 'Week'}</ToggleButton>
-                        <ToggleButton value="month">{isArabic ? 'شهر' : 'Month'}</ToggleButton>
-                        <ToggleButton value="year">{isArabic ? 'سنة' : 'Year'}</ToggleButton>
-                      </ToggleButtonGroup>
+                  <Paper variant="outlined" sx={{ mt: 4, p: { xs: 2, sm: 3 }, borderRadius: 4 }}>
+                    <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ xs: "stretch", sm: "center" }} gap={2}>
+                      <Box>
+                        <Typography component="h2" variant="h6" fontWeight={800}>
+                          {isArabic ? 'التقارير المالية' : 'Financial Reports'}
+                        </Typography>
+                        <Typography color="text.secondary" variant="body2">
+                          {isArabic ? 'التحصيل المسجّل لآخر ٣٠ يومًا' : 'Recorded collections over the last 30 days'}
+                        </Typography>
+                        <Typography fontWeight={900}>{financeMoney(recordedCollections, isArabic)}</Typography>
+                      </Box>
+                      <Button component={Link} href={withLang("/finance/daily")} variant="contained">
+                        {isArabic ? 'فتح التقرير المالي' : 'Open financial report'}
+                      </Button>
                     </Stack>
-
-                    <Paper variant="outlined" sx={{ p: 3, mb: 3, borderRadius: 3, bgcolor: 'background.default', textAlign: 'center' }}>
-                      <Typography variant="body2" color="text.secondary" gutterBottom>
-                        {isArabic ? 'إجمالي الإيرادات للفترة المختارة' : 'Total Revenue for selected period'}
-                      </Typography>
-                      <Typography variant="h3" fontWeight={800} color="primary">
-                        {Math.round(apptRevenue).toLocaleString()} <Typography component="span" variant="h5" color="text.secondary">EGP</Typography>
-                      </Typography>
-                    </Paper>
-
-                    {procedureRevenue.length > 0 && (
-                      <Paper variant="outlined" sx={{ p: 2.5, mb: 3, borderRadius: 3 }}>
-                        <Stack spacing={1.5}>
-                          <Typography variant="h6" fontWeight={800}>{isArabic ? 'الإيراد حسب الإجراء' : 'Revenue by procedure'}</Typography>
-                          {procedureRevenue.map(([name, { count, total }]) => (
-                            <Stack key={name} spacing={0.5}>
-                              <Stack direction="row" gap={2} justifyContent="space-between">
-                                <Typography fontWeight={700}>{name} · {count}</Typography>
-                                <Typography>{total.toLocaleString()} {isArabic ? 'ج.م' : 'EGP'}</Typography>
-                              </Stack>
-                              <LinearProgress variant="determinate" value={total / (procedureRevenue[0][1].total || 1) * 100} aria-label={name} />
-                            </Stack>
-                          ))}
-                        </Stack>
-                      </Paper>
-                    )}
-                    <NetAfterExpensesCard
-                      doctorUid={user?.uid}
-                      appointments={allAppts}
-                      start={getRangeBounds(finRange).start}
-                      end={getRangeBounds(finRange).end}
-                      expected={apptRevenue}
-                      isArabic={isArabic}
-                    />
-
-                    <Box sx={{ width: '100%', height: 340 }}>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={chartData} margin={{ left: 8, right: 8, top: 8, bottom: 8 }}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={theme.palette.divider} />
-                          <XAxis
-                            dataKey="name"
-                            axisLine={false}
-                            tickLine={false}
-                            tick={{ fill: theme.palette.text.secondary }}
-                            dy={10}
-                          />
-                          <YAxis
-                            axisLine={false}
-                            tickLine={false}
-                            tick={{ fill: theme.palette.text.secondary }}
-                          />
-                          <Tooltip
-                            cursor={{ fill: alpha(theme.palette.primary.main, 0.1) }}
-                            contentStyle={{ borderRadius: 12, border: 'none', boxShadow: '0 4px 20px rgba(0,0,0,0.1)' }}
-                          />
-                          <Bar dataKey="value" fill={theme.palette.primary.main} radius={[8, 8, 0, 0]} barSize={60} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </Box>
-                  </MotionPaper>
+                  </Paper>
                 </>
           )}
 
