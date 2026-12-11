@@ -822,7 +822,7 @@ export default function AppointmentsHistoryPage() {
                     left: 0,
                     right: 0,
                     height: '4px',
-                    background: 'linear-gradient(90deg, #1976d2 0%, #42a5f5 50%, #1976d2 100%)',
+                    background: 'linear-gradient(90deg, var(--brand-700), var(--brand-400), var(--brand-700))',
                     backgroundSize: '200% 100%',
                     animation: 'shimmer 3s ease-in-out infinite',
                   },
@@ -847,11 +847,11 @@ export default function AppointmentsHistoryPage() {
                         width: 56,
                         height: 56,
                         borderRadius: 3,
-                        background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
+                        background: 'linear-gradient(135deg, var(--brand-600), var(--brand-700))',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        boxShadow: '0 4px 16px rgba(25, 118, 210, 0.3)',
+                        boxShadow: '0 4px 16px rgba(var(--brand-rgb), 0.3)',
                       }}
                     >
                       <HistoryIcon sx={{ fontSize: 28, color: 'white' }} />
@@ -861,7 +861,7 @@ export default function AppointmentsHistoryPage() {
                         variant="h4"
                         fontWeight={800}
                         sx={{
-                          background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
+                          background: 'linear-gradient(135deg, var(--brand-800), var(--brand-600))',
                           backgroundClip: 'text',
                           WebkitBackgroundClip: 'text',
                           WebkitTextFillColor: 'transparent',

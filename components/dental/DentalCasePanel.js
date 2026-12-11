@@ -1,19 +1,35 @@
 'use client';
 import { useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
-  Alert, Box, Button, Chip, LinearProgress, MenuItem, Paper, Stack, TextField, Typography,
+  Alert, Box, Button, Chip, Dialog, DialogContent, DialogTitle, LinearProgress, Menu, MenuItem, Paper, Stack, TextField, Typography,
 } from '@mui/material';
 import DentalToothIcon from '@/components/DentalToothIcon';
 import Odontogram2D from './Odontogram2D';
 import DentalQuickFindings from './DentalQuickFindings';
 import {
-  DEFAULT_PROCEDURES, FINDINGS, POST_OP, labelOf, planFinance, toothStates,
+  DEFAULT_PROCEDURES, DENTAL_MODULES, FINDINGS, POST_OP, labelOf, planFinance, toothStates,
 } from '@/lib/dental';
 import { saveDentalRecord, useDentalRecords } from '@/lib/dentalRecords';
 
 const OPEN_PLAN = ['proposed', 'accepted', 'in progress'];
 const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+const DentalFile = dynamic(() => import('./PatientChart').then((mod) => mod.DentalFile), {
+  ssr: false,
+  loading: () => <LinearProgress />,
+});
+const DETAIL_SECTIONS = [
+  ['chart', 'نتيجة فحص', 'Finding'],
+  ['periodontal', 'قياسات اللثة', 'Periodontal measurements'],
+  ['imaging', 'أشعة', 'Imaging'],
+  ['plans', 'بند في خطة العلاج', 'Treatment-plan item'],
+  ['performed', 'إجراء منفّذ', 'Performed procedure'],
+  ['labs', 'حالة معمل', 'Lab case'],
+  ['referrals', 'تحويل', 'Referral'],
+  ['recalls', 'مراجعة دورية', 'Recall'],
+  ['payments', 'دفعة', 'Payment'],
+];
 
 /**
  * The patient's dental file on any page that is not the chart itself: a compact odontogram,
@@ -23,7 +39,7 @@ const fmt = (n) => Number(n || 0).toLocaleString('en-US');
  */
 export default function DentalCasePanel({
   patientId, patientName = '', doctorUid, isArabic = true,
-  appointmentId, appointment = null, editable = false, onInsert = null, sx = {},
+  appointmentId, appointment = null, doctor, editable = false, onInsert = null, sx = {},
 }) {
   const t = (ar, en) => (isArabic ? ar : en);
   const lang = isArabic ? 'ar' : 'en';
@@ -33,6 +49,9 @@ export default function DentalCasePanel({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [problem, setProblem] = useState('');
+  const [file, setFile] = useState(null);
+  const [detailMenu, setDetailMenu] = useState(null);
+  const canEditFile = editable && Boolean(appointment && appointmentId && doctorUid);
 
   const states = useMemo(() => toothStates(rows), [rows]);
   const finance = useMemo(() => planFinance(rows), [rows]);
@@ -41,9 +60,26 @@ export default function DentalCasePanel({
   const performed = useMemo(() => (
     appointmentId ? rows.filter((row) => row.kind === 'performed' && row.appointmentId === appointmentId) : []
   ), [rows, appointmentId]);
+  const details = useMemo(() => {
+    if (!canEditFile) return [];
+    const periodontalExams = new Set();
+    return rows.filter((row) => {
+      if (row.appointmentId !== appointmentId) return false;
+      if (row.kind !== 'periodontal') return DETAIL_SECTIONS.some(([kind]) => kind === row.kind);
+      const exam = JSON.stringify([String(row.tooth), row.date]);
+      if (periodontalExams.has(exam)) return false;
+      periodontalExams.add(exam);
+      return true;
+    });
+  }, [rows, appointmentId, canEditFile]);
   const progress = finance.count ? Math.round((finance.completed / finance.count) * 100) : 0;
   const chartHref = { pathname: '/dental/chart', query: { patientId, lang, ...(tooth ? { tooth } : {}) } };
   const presentationHref = { pathname: '/dental/presentation', query: { patientId, lang } };
+
+  function addDetail(kind) {
+    setDetailMenu(null);
+    setFile({ tab: kind === 'payments' ? 'plans' : kind, addKind: kind === 'periodontal' ? undefined : kind });
+  }
 
   function findingsText() {
     return findings
@@ -122,11 +158,17 @@ export default function DentalCasePanel({
         <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
           <DentalToothIcon color="primary" />
           <Typography variant="h6" fontWeight={900} sx={{ flex: 1 }}>
-            {t('Dental file', 'ملف الأسنان')}
+            {t('ملف الأسنان', 'Dental file')}
             {patientName ? <Typography component="span" variant="body2" color="text.secondary"> · {patientName}</Typography> : null}
           </Typography>
-          <Button size="small" component={Link} href={chartHref}>{t('Open chart', 'افتح المخطط')}</Button>
-          <Button size="small" variant="outlined" component={Link} href={presentationHref}>{t('Present plan', 'اعرض الخطة')}</Button>
+          {canEditFile ? (
+            <Button size="small" variant="outlined" onClick={() => setFile({ tab: 'chart' })}>
+              {t('فتح ملف الأسنان الكامل', 'Open full dental file')}
+            </Button>
+          ) : (
+            <Button size="small" component={Link} href={chartHref}>{t('افتح المخطط', 'Open chart')}</Button>
+          )}
+          <Button size="small" variant="outlined" component={Link} href={presentationHref}>{t('اعرض الخطة', 'Present plan')}</Button>
           {editable && appointmentId && (
             <Button
               size="small"
@@ -134,7 +176,7 @@ export default function DentalCasePanel({
               component={Link}
               href={{ pathname: '/prescription/new', query: { patientId, appointmentId, lang, ...(tooth ? { tooth } : {}) } }}
             >
-              {t('Report & prescription', 'تقرير وروشتة')}
+              {t('تقرير وروشتة', 'Report & prescription')}
             </Button>
           )}
         </Stack>
@@ -158,6 +200,42 @@ export default function DentalCasePanel({
 
         {!loading && !error && (
           <>
+            {canEditFile && (
+              <Stack spacing={1} sx={{ p: 1.5, borderRadius: 3, bgcolor: 'action.hover' }}>
+                <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" justifyContent="space-between">
+                  <Typography fontWeight={800}>{t('تفاصيل الأسنان لهذا الموعد', 'Dental details for this appointment')}</Typography>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    aria-haspopup="menu"
+                    aria-expanded={Boolean(detailMenu)}
+                    onClick={(event) => setDetailMenu(event.currentTarget)}
+                  >
+                    {t('إضافة تفاصيل الأسنان', 'Add dental details')}
+                  </Button>
+                  <Menu anchorEl={detailMenu} open={Boolean(detailMenu)} onClose={() => setDetailMenu(null)} dir={isArabic ? 'rtl' : 'ltr'}>
+                    {DETAIL_SECTIONS.map(([kind, ar, en]) => <MenuItem key={kind} onClick={() => addDetail(kind)}>{t(ar, en)}</MenuItem>)}
+                  </Menu>
+                </Stack>
+                {details.length ? details.map((row) => {
+                  const [kind, ar, en] = DETAIL_SECTIONS.find(([kind]) => kind === row.kind);
+                  const title = kind === 'periodontal'
+                    ? t(`السن ${row.tooth} · ${row.date}`, `Tooth ${row.tooth} · ${row.date}`)
+                    : DENTAL_MODULES[kind].title_of(row);
+                  return (
+                    <Stack key={row.id} direction="row" gap={1} alignItems="center" justifyContent="space-between">
+                      <Typography variant="body2">{t(ar, en)} · {title}</Typography>
+                      <Button size="small" onClick={() => setFile({ tab: kind === 'payments' ? 'plans' : kind, record: row })}>
+                        {t('تعديل', 'Edit')}
+                      </Button>
+                    </Stack>
+                  );
+                }) : <Typography variant="body2" color="text.secondary">
+                  {t('مفيش تفاصيل أسنان مرتبطة بالموعد لسه.', 'No dental details are linked to this appointment yet.')}
+                </Typography>}
+              </Stack>
+            )}
+
             <Odontogram2D
               records={rows}
               states={states}
@@ -304,6 +382,32 @@ export default function DentalCasePanel({
           </>
         )}
       </Stack>
+      {canEditFile && (
+        <Dialog fullScreen open={Boolean(file)} onClose={() => setFile(null)} aria-labelledby="appointment-dental-file-title" dir={isArabic ? 'rtl' : 'ltr'}>
+          <DialogTitle component="div" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+            <Typography id="appointment-dental-file-title" component="h2" variant="h6">
+              {t('ملف الأسنان الكامل', 'Full dental file')}{patientName && ` · ${patientName}`}
+            </Typography>
+            <Button onClick={() => setFile(null)}>{t('العودة لتفاصيل الموعد', 'Back to appointment details')}</Button>
+          </DialogTitle>
+          <DialogContent dividers sx={{ px: { xs: 1.5, sm: 3 } }}>
+            {file && <Box dir="rtl" sx={{ maxWidth: 1200, mx: 'auto' }}>
+              <DentalFile
+                embedded
+                patientId={patientId}
+                uid={doctorUid}
+                doctor={doctor}
+                fallbackPatientName={patientName}
+                appointmentId={appointmentId}
+                initialTooth={tooth}
+                initialTab={file.tab}
+                initialRecord={file.record}
+                addKind={file.addKind}
+              />
+            </Box>}
+          </DialogContent>
+        </Dialog>
+      )}
     </Paper>
   );
 }

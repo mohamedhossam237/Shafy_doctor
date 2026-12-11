@@ -564,7 +564,7 @@ export default function VisitPage() {
     <AppLayout>
       <Box dir={dir} sx={{ pb: 14 }}>
         {/* Header */}
-        <Box sx={{ background: 'linear-gradient(135deg, #1e3a8a, #2563eb)', color: '#fff', borderRadius: 5, p: { xs: 2.5, md: 3 }, mb: 2.5 }}>
+        <Box sx={{ background: 'var(--dental-hero-gradient, linear-gradient(135deg, #1e3a8a, #2563eb))', color: '#fff', borderRadius: 5, p: { xs: 2.5, md: 3 }, mb: 2.5 }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
             <IconButton onClick={() => router.back()} sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,0.15)' }}>
               <ArrowBackIcon sx={{ transform: isArabic ? 'scaleX(-1)' : 'none' }} />
@@ -581,7 +581,7 @@ export default function VisitPage() {
           </Stack>
           <Typography variant="h4" fontWeight={900} noWrap>{nameWithRelation(appt, isArabic)}</Typography>
           <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1} sx={{ mt: 1 }}>
-            <Chip size="small" label={dentalBookingLabel(appt, isArabic) || typeInfo.label} sx={{ bgcolor: '#fff', color: '#1e3a8a', fontWeight: 900 }} />
+            <Chip size="small" label={dentalBookingLabel(appt, isArabic) || typeInfo.label} sx={{ bgcolor: '#fff', color: 'var(--brand-900)', fontWeight: 900 }} />
             {isPaid(appt) ? <Chip size="small" label={t('مدفوع', 'Paid')} sx={{ bgcolor: '#d1fae5', color: '#059669', fontWeight: 900 }} /> : null}
             {p.age ? <Typography variant="body2" fontWeight={700}>{p.age} {t('سنة', 'yrs')}</Typography> : null}
             {p.gender ? <Typography variant="body2" fontWeight={700}>{p.gender === 'male' ? t('ذكر', 'Male') : t('أنثى', 'Female')}</Typography> : null}

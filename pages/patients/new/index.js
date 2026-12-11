@@ -71,7 +71,6 @@ export default function NewPatientPage() {
         subtitle={isArabic ? 'إنشاء ملف طبي متكامل للمريض في ثوانٍ' : 'Create a complete clinical patient profile in seconds'}
       >
         <Container maxWidth="lg" disableGutters sx={{ pb: 4 }}>
-          {/* Royal Sapphire Hero Banner */}
           <div className="shafy-hero-shell" style={{ padding: '24px 28px', marginBottom: '22px' }}>
             <Stack direction="row" spacing={2} alignItems="center" sx={{ position: 'relative', zIndex: 2 }}>
               <Box
@@ -93,7 +92,7 @@ export default function NewPatientPage() {
                 <Typography variant="h4" fontWeight={900} sx={{ color: '#ffffff', fontSize: { xs: '1.35rem', md: '1.65rem' } }}>
                   {isArabic ? 'إضافة ملف مريض جديد' : 'New Patient Profile'}
                 </Typography>
-                <Typography variant="body2" sx={{ color: '#dbeafe', mt: 0.4, fontWeight: 600 }}>
+                <Typography variant="body2" sx={{ color: 'var(--brand-100)', mt: 0.4, fontWeight: 600 }}>
                   {isArabic
                     ? 'أدخل البيانات الأساسية، فصيلة الدم، الحساسيات، وعوامل الخطورة الصحية'
                     : 'Enter demographics, blood type, allergies, and clinical risk flags'}

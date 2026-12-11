@@ -27,6 +27,13 @@
   --emerald-600: #059669;
   --amber-500: #f59e0b;
   --amber-600: #d97706;
+  --hero-highlight-rgb: 56, 189, 248;
+  --hero-highlight-opacity: 0.32;
+  --hero-glow-rgb: 99, 102, 241;
+  --hero-glow-opacity: 0.34;
+  --hero-orb-rgb: 96, 165, 250;
+  --hero-orb-opacity: 0.28;
+  --hero-shadow-rgb: 29, 78, 216;
 
   /* Slate Neutrals */
   --slate-50: #f8fafc;
@@ -110,6 +117,17 @@ a {
   --sky-500: #0d9488;
   --indigo-600: #0d9488;
   --canvas-bg: #f2faf9;
+  --dental-surface-dark: #102c2e;
+  --dental-surface: #173e40;
+  --dental-surface-active: #1e574f;
+  --dental-hero-gradient: linear-gradient(135deg, var(--dental-surface-dark) 0%, var(--dental-surface) 48%, var(--dental-surface-active) 100%);
+  --hero-highlight-rgb: 45, 212, 191;
+  --hero-highlight-opacity: 0.12;
+  --hero-glow-rgb: 20, 184, 166;
+  --hero-glow-opacity: 0.10;
+  --hero-orb-rgb: 94, 234, 212;
+  --hero-orb-opacity: 0.08;
+  --hero-shadow-rgb: 15, 118, 110;
   background:
     radial-gradient(circle at 12% 8%, rgba(20, 184, 166, 0.09) 0%, transparent 36%),
     radial-gradient(circle at 88% 18%, rgba(8, 145, 178, 0.07) 0%, transparent 34%),
@@ -139,19 +157,19 @@ a {
   box-shadow: var(--card-hover-shadow);
 }
 
-/* Luxury Executive Hero Shell (Royal Sapphire + Deep Indigo + Luminous Orbs) */
+/* Shared page hero */
 .shafy-hero-shell {
   position: relative;
   overflow: hidden;
   border-radius: var(--radius-xl);
   background:
-    radial-gradient(circle at 86% 18%, rgba(56, 189, 248, 0.32) 0%, transparent 46%),
-    radial-gradient(circle at 14% 88%, rgba(99, 102, 241, 0.34) 0%, transparent 48%),
-    linear-gradient(135deg, #0b1936 0%, #15347a 46%, #2563eb 100%);
+    radial-gradient(circle at 86% 18%, rgba(var(--hero-highlight-rgb), var(--hero-highlight-opacity)) 0%, transparent 46%),
+    radial-gradient(circle at 14% 88%, rgba(var(--hero-glow-rgb), var(--hero-glow-opacity)) 0%, transparent 48%),
+    var(--dental-hero-gradient, linear-gradient(135deg, #0b1936 0%, #15347a 46%, #2563eb 100%));
   color: #ffffff;
   padding: 28px 30px;
   box-shadow:
-    0 24px 52px -14px rgba(29, 78, 216, 0.38),
+    0 24px 52px -14px rgba(var(--hero-shadow-rgb), 0.38),
     0 8px 20px -6px rgba(11, 25, 54, 0.25),
     inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
@@ -174,7 +192,7 @@ a {
   width: 340px;
   height: 340px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(96, 165, 250, 0.28) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(var(--hero-orb-rgb), var(--hero-orb-opacity)) 0%, transparent 70%);
   pointer-events: none;
   animation: floatOrb 10s ease-in-out infinite;
 }
@@ -491,13 +509,13 @@ a {
 }
 
 .shafy-dental .workspace-sidebar {
-  --sidebar-bg: #102c2e;
-  --sidebar-edge: #173e40;
+  --sidebar-bg: var(--dental-surface-dark);
+  --sidebar-edge: var(--dental-surface);
   --sidebar-text: #e0f6f1;
   --sidebar-muted: #acd0c8;
   --sidebar-line: rgba(181, 234, 224, 0.17);
   --sidebar-hover: rgba(151, 224, 207, 0.11);
-  --sidebar-current: #1e574f;
+  --sidebar-current: var(--dental-surface-active);
   --sidebar-accent: #86ebd0;
 }
 

@@ -19,8 +19,8 @@ function Sites({ date, existing, onSave, busy }) {
     <Button disabled={busy || !date || (!existing.length && !Object.values(sites).some(v => v.depth || v.recession || v.bleeding === 'yes'))} type="submit" variant="contained">حفظ القياسات</Button>
   </Stack>;
 }
-export default function PeriodontalEntry({ rows, tooth, onSave, busy }) {
-  const [date,setDate] = useState(todayKey);
+export default function PeriodontalEntry({ rows, tooth, initialDate, onSave, busy }) {
+  const [date,setDate] = useState(() => initialDate || todayKey());
   const exams = rows.filter(r => r.kind === 'periodontal' && String(r.tooth) === tooth);
   const existing = exams.filter(r => r.date === date);
   return <Stack spacing={2}><TextField type="date" label="تاريخ الفحص" InputLabelProps={{shrink:true}} value={date} onChange={e => setDate(e.target.value)} />

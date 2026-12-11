@@ -28,7 +28,6 @@ export default function AskShafyPage() {
       }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
-        {/* Physio-Matched Luxury Hero Shell in Royal Sapphire */}
         <div className="shafy-hero-shell" style={{ padding: '18px 24px' }}>
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
@@ -43,7 +42,7 @@ export default function AskShafyPage() {
                   width: 64,
                   height: 64,
                   borderRadius: '18px',
-                  background: 'linear-gradient(135deg, rgba(255,255,255,0.24), rgba(56,189,248,0.22))',
+                  background: 'linear-gradient(135deg, rgba(255,255,255,0.24), rgba(var(--hero-highlight-rgb),0.22))',
                   border: '1.5px solid rgba(255,255,255,0.4)',
                   display: 'flex',
                   alignItems: 'center',
@@ -61,7 +60,7 @@ export default function AskShafyPage() {
                   </Typography>
                   <AutoAwesomeRoundedIcon sx={{ color: '#fef08a', fontSize: 24 }} />
                 </Stack>
-                <Typography variant="body2" sx={{ color: '#dbeafe', mt: 0.5, fontWeight: 600 }}>
+                <Typography variant="body2" sx={{ color: 'var(--brand-100)', mt: 0.5, fontWeight: 600 }}>
                   {isArabic
                     ? 'متصل بملفات مرضاك ومواعيدك وتقاريرك، وبيجاوب الأسئلة الطبية من مصادر موثوقة'
                     : 'Connected to your patients, appointments and reports — medical answers cite trusted sources'}

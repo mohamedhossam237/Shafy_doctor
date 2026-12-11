@@ -250,7 +250,7 @@ export default function MorePage() {
                   </Typography>
                   <Typography
                     variant="body2"
-                    sx={{ mt: 0.5, color: '#dbeafe', fontWeight: 600, display: { xs: 'none', sm: 'block' } }}
+                    sx={{ mt: 0.5, color: 'var(--brand-100)', fontWeight: 600, display: { xs: 'none', sm: 'block' } }}
                   >
                     {label('Profile, support, and connected services', 'الملف الشخصي، الدعم، والخدمات المرتبطة')}
                   </Typography>

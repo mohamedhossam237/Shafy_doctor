@@ -18,38 +18,54 @@ function PatientLinks() {
   return <Stack direction="row" gap={1}><Button href="/dental/cases">حالات الأسنان</Button><Button href="/patients">قائمة المرضى</Button></Stack>;
 }
 
-function File({ patientId, uid, doctor, presentation }) {
-  const router = useRouter();
+export function DentalFile({
+  patientId, uid, doctor, embedded = false, presentation = false, presentationAction, appointmentId,
+  fallbackPatientName, initialTooth, initialTab = 'chart', initialRecord, addKind,
+  tab: routeTab, onTabChange,
+}) {
   const [patient, setPatient] = useState(null);
   const [patientError,setPatientError] = useState('');
-  const [tooth,setTooth] = useState(allTeeth.includes(router.query.tooth) ? router.query.tooth : '');
+  const [patientLoading, setPatientLoading] = useState(true);
+  const [tooth,setTooth] = useState(() => {
+    const value = String(initialRecord?.tooth || initialTooth || '');
+    return allTeeth.includes(value) ? value : '';
+  });
+  const [localTab, setLocalTab] = useState(initialTab);
   const [surfaces,setSurfaces] = useState([]);
   const [view,setView] = useState('2D');
-  const [editor,setEditor] = useState(null);
+  const [editor,setEditor] = useState(() => {
+    if (initialRecord && DENTAL_MODULES[initialRecord.kind]) {
+      return { kind: initialRecord.kind, record: initialRecord };
+    }
+    return addKind && { kind: addKind, defaults: { tooth } };
+  });
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
   const { rows, loading, error:readError } = useDentalRecords({doctorUid:uid,patientId});
   const states = useMemo(() => toothStates(rows),[rows]);
-  const tab = DENTAL_TABS.find(t => t.key === router.query.tab)?.key || 'chart';
+  const tab = routeTab || localTab;
 
   useEffect(() => {
     let active = true;
     getDoc(doc(db,'patients',patientId)).then(snap => {
       if (!active) return;
       if (snap.exists()) setPatient(snap.data());
-      else setPatientError('تعذر العثور على المريض');
-    }).catch(err => { if (active) setPatientError(err.message); });
+      else if (!embedded) setPatientError('تعذر العثور على المريض');
+    }).catch(err => {
+      if (active && !embedded) setPatientError(err.message);
+    }).finally(() => { if (active) setPatientLoading(false); });
     return () => { active = false; };
-  }, [patientId]);
+  }, [patientId, embedded]);
 
-  const patientName = patient?.name || patient?.name_ar || rows[0]?.patientName || '';
+  const patientName = patient?.name || patient?.name_ar || fallbackPatientName || rows[0]?.patientName || '';
   const scope = { doctorUid:uid, patientId, patientName };
   function save(kind,data,id) {
-    return saveDentalRecord({...scope,kind,data,id,appointmentId:router.query.appointmentId});
+    return saveDentalRecord({...scope,kind,data,id,appointmentId: id ? undefined : appointmentId});
   }
   function changeTab(next) {
-    router.replace({pathname:router.pathname,query:{...router.query,tab:next}}, undefined, {shallow:true,scroll:false});
+    if (onTabChange) onTabChange(next);
+    else setLocalTab(next);
   }
   function select(n) { setTooth(n); setSurfaces([]); }
   function toggle(code,reset) {
@@ -69,15 +85,18 @@ function File({ patientId, uid, doctor, presentation }) {
       {r.status && <Chip size="small" label={labelOf(r.kind,'status',r.status)}/>}
     </Button></Paper>;
   }
-  if (patientError || readError) return <><Alert severity="error">{patientError || readError?.message || String(readError)}</Alert><PatientLinks/></>;
-  if (!patient || loading) return <CircularProgress aria-label="تحميل ملف الأسنان"/>;
+  if (patientError || readError) return <>
+    <Alert severity="error">{patientError || readError?.message || String(readError)}</Alert>
+    {!embedded && <PatientLinks />}
+  </>;
+  if (patientLoading || loading) return <CircularProgress aria-label="تحميل ملف الأسنان"/>;
   const list = rows.filter(r => r.kind === tab && (tab !== 'chart' || String(r.tooth) === tooth));
   const plan = <PlanPanel records={rows} doctor={doctor} patient={patient} patientName={patientName} presentation={presentation} focus={tooth} onFocus={select} edit={edit} save={save} run={run} busy={busy}/>;
   return <Stack spacing={2}>
-    <Stack direction="row" justifyContent="space-between" flexWrap="wrap" gap={1}>
+    {!embedded && <Stack direction="row" justifyContent="space-between" flexWrap="wrap" gap={1}>
       <div><Typography variant="h5" fontWeight={800}>{presentation ? 'خطة علاجك' : 'ملف الأسنان'}</Typography><Typography>{patientName}</Typography></div>
-      <Button variant="outlined" onClick={() => router.push({pathname:presentation ? '/dental/chart' : '/dental/presentation',query:{...router.query,patientId}})}>{presentation ? 'العودة لملف الأسنان' : 'عرض الخطة للمريض'}</Button>
-    </Stack>
+      {presentationAction}
+    </Stack>}
     {error && <Alert severity="error">{error}</Alert>}{notice && <Alert severity="success">{notice}</Alert>}
     {presentation ? <><Dental3DViewer states={states} selected={tooth} focus={tooth} onSelect={select}/>{plan}</> : <>
       <Tabs value={tab === 'periodontal' ? 'chart' : tab} onChange={(_,v) => changeTab(v)} variant="scrollable" scrollButtons="auto">
@@ -103,7 +122,7 @@ function File({ patientId, uid, doctor, presentation }) {
           {!Object.values(states).some(s => s.finding && s.finding !== 'sound') && <Typography variant="body2" color="text.secondary">لا توجد نتائج مسجلة على المخطط بعد — اختر سناً وسجّل النتيجة.</Typography>}
         </Stack>}
         {!tooth ? <Typography>اختر سناً لعرض الفحص أو تسجيل نتيجة.</Typography> : <><Typography variant="h6">السن {tooth}</Typography>
-          {tab === 'periodontal' ? <PeriodontalEntry key={tooth} rows={rows} tooth={tooth} busy={busy} onSave={data => run(async () => { await savePeriodontalSites({...scope,tooth,...data}); setNotice('تم حفظ قياسات اللثة'); })}/> : <>
+          {tab === 'periodontal' ? <PeriodontalEntry key={tooth} rows={rows} tooth={tooth} initialDate={String(initialRecord?.tooth) === tooth ? initialRecord?.date : undefined} busy={busy} onSave={data => run(async () => { await savePeriodontalSites({...scope,tooth,...data,appointmentId}); setNotice('تم حفظ قياسات اللثة'); })}/> : <>
             <Typography>الأسطح المختارة • {surfaces.join('، ') || 'السن بالكامل'}</Typography>
             <DentalQuickFindings
               tooth={tooth}
@@ -140,6 +159,19 @@ export default function PatientChart({ presentation = false }) {
   if (loading || !router.isReady) content = <CircularProgress aria-label="تحميل"/>;
   else if (!user || !isDentist) content = <Alert severity="warning">هذا القسم مخصص لأطباء الأسنان.</Alert>;
   else if (!patientId) content = <Stack spacing={2}><Typography variant="h5">ملف الأسنان</Typography><Typography>اختر مريضاً من حالات الأسنان أو قائمة المرضى.</Typography><PatientLinks/></Stack>;
-  else content = <File key={(doctorUid || user.uid) + ':' + patientId} patientId={patientId} uid={doctorUid || user.uid} doctor={profile} presentation={presentation}/>;
+  else content = <DentalFile
+    key={(doctorUid || user.uid) + ':' + patientId}
+    patientId={patientId}
+    uid={doctorUid || user.uid}
+    doctor={profile}
+    presentation={presentation}
+    appointmentId={typeof router.query.appointmentId === 'string' ? router.query.appointmentId : undefined}
+    initialTooth={router.query.tooth}
+    tab={DENTAL_TABS.find(t => t.key === router.query.tab)?.key || 'chart'}
+    onTabChange={(tab) => router.replace({ pathname: router.pathname, query: { ...router.query, tab } }, undefined, { shallow: true, scroll: false })}
+    presentationAction={<Button variant="outlined" onClick={() => router.push({ pathname: presentation ? '/dental/chart' : '/dental/presentation', query: { ...router.query, patientId } })}>
+      {presentation ? 'العودة لملف الأسنان' : 'عرض الخطة للمريض'}
+    </Button>}
+  />;
   return <AppLayout><Container maxWidth="lg" dir="rtl" sx={{py:3}}>{content}</Container></AppLayout>;
 }

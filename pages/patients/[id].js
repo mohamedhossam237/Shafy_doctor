@@ -1052,7 +1052,6 @@ export default function PatientDetailsPage() {
                   )}
                 </Alert>
               ) : null}
-              {/* Royal Sapphire Executive Patient Hero */}
               <div className="shafy-hero-shell" style={{ padding: '26px 28px' }}>
                 <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: '18px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '18px' }}>
@@ -1063,7 +1062,7 @@ export default function PatientDetailsPage() {
                           height: '76px',
                           borderRadius: '22px',
                           background: '#ffffff',
-                          color: '#1d4ed8',
+                          color: 'var(--brand-700)',
                           border: '3px solid rgba(255,255,255,0.42)',
                           display: 'flex',
                           alignItems: 'center',
@@ -1131,7 +1130,7 @@ export default function PatientDetailsPage() {
                           {patient?.phone && (
                             <Chip
                               size="small"
-                              icon={<PhoneIcon style={{ color: '#bae6fd', fontSize: 14 }} />}
+                              icon={<PhoneIcon style={{ color: 'var(--brand-200)', fontSize: 14 }} />}
                               label={patient.phone}
                               onClick={() => copy(patient.phone)}
                               sx={{ bgcolor: 'rgba(255,255,255,0.14)', color: '#ffffff', fontWeight: 700, cursor: 'pointer' }}
@@ -1156,7 +1155,7 @@ export default function PatientDetailsPage() {
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                        <span style={{ fontSize: '0.73rem', fontWeight: 800, color: '#dbeafe' }}>
+                        <span style={{ fontSize: '0.73rem', fontWeight: 800, color: 'var(--brand-100)' }}>
                           {label('Profile Completeness', 'اكتمال ملف المريض')}
                         </span>
                         <span style={{ fontSize: '0.82rem', fontWeight: 900, color: '#ffffff' }}>

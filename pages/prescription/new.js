@@ -2013,7 +2013,6 @@ export default function NewPrescriptionPage() {
       >
         <Box dir={dir} sx={{ pb: 11 }}>
           <Container maxWidth="lg" disableGutters>
-            {/* Royal Sapphire Hero Header */}
             <div className="shafy-hero-shell" style={{ padding: '22px 26px', marginBottom: '18px' }}>
               <Stack
                 direction={{ xs: 'column', sm: 'row' }}
@@ -2026,7 +2025,7 @@ export default function NewPrescriptionPage() {
                   <Typography variant="h4" fontWeight={900} sx={{ color: '#ffffff', fontSize: { xs: '1.35rem', md: '1.68rem' } }}>
                     {t('New Prescription & Clinical Report', 'كتابة وصفة وتقرير سريري')}
                   </Typography>
-                  <Typography variant="body2" sx={{ color: '#dbeafe', mt: 0.4, fontWeight: 600 }}>
+                  <Typography variant="body2" sx={{ color: 'var(--brand-100)', mt: 0.4, fontWeight: 600 }}>
                     {selectedPatient
                       ? `${t('Patient:', 'المريض:')} ${selectedPatient.name}`
                       : t('Select a patient and document clinical findings, vitals, medications & tests', 'اختر المريض وسجّل التشخيص، العلامات الحيوية، الأدوية والفحوصات')}

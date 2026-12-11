@@ -133,7 +133,7 @@ function getRelationLabel(relation, isArabic) {
 export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
   const router = useRouter();
   const { id } = router.query || {};
-  const { isDentist, doctorUid } = useAuth();
+  const { isDentist, doctorUid, profile } = useAuth();
   const isAr = React.useMemo(() => {
     const q = router?.query || {};
     if (q.lang) return String(q.lang).toLowerCase().startsWith('ar');
@@ -167,7 +167,7 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
       try {
         const snap = await getDoc(doc(db, 'appointments', String(id)));
         if (!snap.exists()) throw new Error(t('Appointment not found', 'لا يوجد موعد بهذا المعرف'));
-        const data = { id: snap.id, ...snap.data() };
+        const data = { ...snap.data(), id: snap.id };
         setStatus(data.status || 'pending');
         setQueueNo(data.queueNumber || data.serialNumber || null);
 
@@ -261,6 +261,9 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
   const grandTotal = price + extraTotal;
   const clinicId = appt?.clinicId || appt?.clinicID;
   const clinicLabel = clinics.find((c) => c.id === clinicId)?.[isAr ? 'name_ar' : 'name_en'];
+  const patientId = getPatientId(appt);
+  const showDentalFile = isDentist && doctorUid && appt?.id === id && patientId &&
+    [appt.doctorUID, appt.doctorId, appt.doctorUid].includes(doctorUid);
 
   /* ---------- UI ---------- */
   if (loading)
@@ -403,11 +406,13 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
 
           {appt ? <AppointmentQueueCard appointment={appt} isArabic={isAr} /> : null}
 
-          {isDentist && appt && getPatientId(appt) ? (
+          {showDentalFile ? (
             <DentalCasePanel
-              patientId={getPatientId(appt)}
+              key={appt.id}
+              patientId={patientId}
               patientName={appt.patientName || ''}
-              doctorUid={doctorUid || appt.doctorUID || appt.doctorId || appt.doctorUid}
+              doctorUid={doctorUid}
+              doctor={profile}
               isArabic={isAr}
               appointmentId={appt.id}
               appointment={appt}

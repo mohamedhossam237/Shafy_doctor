@@ -818,7 +818,7 @@ export default function DashboardIndexPage() {
                       gap: '5px',
                       fontSize: '0.72rem',
                       background: '#ffffff',
-                      color: '#1d4ed8',
+                      color: 'var(--brand-700)',
                       padding: '4px 11px',
                       borderRadius: '999px',
                       fontWeight: 900,
@@ -848,7 +848,7 @@ export default function DashboardIndexPage() {
                   </span>
                 </div>
 
-                <p style={{ fontSize: '0.86rem', color: '#dbeafe', marginTop: '6px', marginBottom: 0, fontWeight: 600 }}>
+                <p style={{ fontSize: '0.86rem', color: 'var(--brand-100)', marginTop: '6px', marginBottom: 0, fontWeight: 600 }}>
                   <strong>{doctorMeta.clinicName || (isArabic ? 'عيادة شافي الطبية' : 'Shafy Medical Clinic')}</strong> • {todayPretty}
                 </p>
               </div>
@@ -888,8 +888,8 @@ export default function DashboardIndexPage() {
                     width: '40px',
                     height: '40px',
                     borderRadius: '12px',
-                    background: 'linear-gradient(135deg, #eff6ff, #dbeafe)',
-                    color: '#1d4ed8',
+                    background: 'linear-gradient(135deg, var(--brand-50), var(--brand-100))',
+                    color: 'var(--brand-700)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -902,7 +902,7 @@ export default function DashboardIndexPage() {
                   <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#0f172a' }}>
                     {isArabic ? 'إضافة مريض جديد' : 'Add New Patient'}
                   </div>
-                  <div style={{ fontSize: '0.73rem', fontWeight: 700, color: '#2563eb' }}>
+                  <div style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--brand-700)' }}>
                     {isArabic ? '+ فتح ملف طبي فوري' : '+ Quick medical record'}
                   </div>
                 </div>

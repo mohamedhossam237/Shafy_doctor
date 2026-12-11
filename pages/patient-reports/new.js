@@ -150,7 +150,6 @@ export default function NewPatientReportPage() {
       >
         <Box dir={isArabic ? 'rtl' : 'ltr'} sx={{ textAlign: isArabic ? 'right' : 'left' }}>
           <Container maxWidth="lg" disableGutters>
-            {/* Royal Sapphire Hero Header */}
             <div className="shafy-hero-shell" style={{ padding: '26px 28px', marginBottom: '24px' }}>
               <Stack
                 direction={{ xs: 'column', sm: 'row' }}
@@ -179,7 +178,7 @@ export default function NewPatientReportPage() {
                     <Typography variant="h4" fontWeight={900} sx={{ color: '#ffffff', fontSize: { xs: '1.35rem', md: '1.7rem' } }}>
                       {isDentist ? t('Add a New Dental Report', 'إنشاء تقرير أسنان جديد') : t('Add a New Medical Report', 'إنشاء تقرير طبي جديد')}
                     </Typography>
-                    <Typography variant="body2" sx={{ color: '#dbeafe', mt: 0.4, fontWeight: 600 }}>
+                    <Typography variant="body2" sx={{ color: 'var(--brand-100)', mt: 0.4, fontWeight: 600 }}>
                       {t('Select report type to launch the fast clinical entry workspace', 'اختر نوع التقرير لفتح مساحة الإدخال السريع')}
                     </Typography>
                   </Box>

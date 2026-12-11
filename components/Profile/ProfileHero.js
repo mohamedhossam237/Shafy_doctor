@@ -15,7 +15,7 @@ import PlaceIcon from '@mui/icons-material/Place';
 import StarIcon from '@mui/icons-material/Star';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 
-const COVER = 'linear-gradient(120deg, #0d47a1 0%, #1565c0 46%, #00897b 100%)';
+const COVER = 'var(--dental-hero-gradient, linear-gradient(120deg, #0d47a1 0%, #1565c0 46%, #00897b 100%))';
 
 function ActionIcon({ title, onClick, children, solid }) {
   return (

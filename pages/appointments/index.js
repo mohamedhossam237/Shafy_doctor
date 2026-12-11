@@ -1094,7 +1094,7 @@ export default function AppointmentsPage() {
                 className="glass-panel"
                 style={{
                   padding: '22px 26px',
-                  borderTop: '4px solid #2563eb',
+                  borderTop: '4px solid var(--brand-600)',
                 }}
               >
                 <Box
@@ -1112,11 +1112,11 @@ export default function AppointmentsPage() {
                         width: 54,
                         height: 54,
                         borderRadius: '16px',
-                        background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                        background: 'linear-gradient(135deg, var(--brand-600), var(--brand-700))',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        boxShadow: '0 8px 22px -4px rgba(37, 99, 235, 0.42)',
+                        boxShadow: '0 8px 22px -4px rgba(var(--brand-rgb), 0.42)',
                       }}
                     >
                       <CalendarTodayIcon sx={{ fontSize: 27, color: 'white' }} />
@@ -1126,7 +1126,7 @@ export default function AppointmentsPage() {
                         {isArabic ? 'مواعيد اليوم' : "Today's Appointments"}
                       </Typography>
                       <Typography variant="body2" sx={{ color: '#64748b', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        <TrendingUpIcon sx={{ fontSize: 16, color: '#2563eb' }} />
+                        <TrendingUpIcon sx={{ fontSize: 16, color: 'var(--brand-600)' }} />
                         {filtered.length} {isArabic ? 'مواعيد' : 'appointment'}{filtered.length !== 1 ? 's' : ''}
                       </Typography>
                     </Box>
