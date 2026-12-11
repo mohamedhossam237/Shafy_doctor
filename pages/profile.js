@@ -2,13 +2,13 @@
 'use client';
 
 import * as React from 'react';
-import Image from 'next/image';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
 import {
   Box, Container, Stack, Typography, IconButton, Grid, Paper, Button, Avatar,
-  Chip, Tooltip, Link as MLink, Skeleton, CircularProgress, Snackbar, Alert, TextField
+  Chip, Tooltip, Link as MLink, Skeleton, CircularProgress, Snackbar, Alert, TextField,
+  Dialog, DialogTitle, DialogContent, Divider, Switch, LinearProgress
 } from '@mui/material';
-import RefreshIcon from '@mui/icons-material/Refresh';
 import EditIcon from '@mui/icons-material/Edit';
 import AddAPhotoIcon from '@mui/icons-material/AddAPhoto';
 import LogoutIcon from '@mui/icons-material/Logout';
@@ -32,41 +32,55 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ToggleOnIcon from '@mui/icons-material/ToggleOn';
 import ToggleOffIcon from '@mui/icons-material/ToggleOff';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import ShareIcon from '@mui/icons-material/Share';
+import ArticleIcon from '@mui/icons-material/Article';
+import ReviewsIcon from '@mui/icons-material/Reviews';
+import StarIcon from '@mui/icons-material/Star';
+import LockIcon from '@mui/icons-material/Lock';
+import CloseIcon from '@mui/icons-material/Close';
 
 import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/providers/AuthProvider';
-import { db, storage } from '@/lib/firebase';
+import { db, ensureStorage } from '@/lib/firebase';
 import {
   doc,
   getDoc,
   arrayUnion,
+  collection,
+  query,
+  where,
+  getCountFromServer,
 } from 'firebase/firestore';
 import { updateDoc } from '@/lib/offlineFirestore';
-import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { getAuth, signOut } from 'firebase/auth';
 
-/* dialogs */
-import EditOverviewDialog from '@/components/Profile/EditOverviewDialog';
-import EditServicesDialog from '@/components/Profile/EditServicesDialog';
-import EditSubspecialtiesDialog from '@/components/Profile/EditSubspecialtiesDialog';
-import EditClinicDialog from '@/components/Profile/EditClinicDialog';
-import EditHoursDialog from '@/components/Profile/EditHoursDialog';
-import EditEducationDialog from '@/components/Profile/EditEducationDialog';
-import EditCertsDialog from '@/components/Profile/EditCertsDialog';
-import EditMembershipsDialog from '@/components/Profile/EditMembershipsDialog';
-import EditAwardsDialog from '@/components/Profile/EditAwardsDialog';
-import EditSocialLinksDialog from '@/components/Profile/EditSocialLinksDialog';
+/* dialogs — each is opened on demand, so load them on demand too */
+const EditOverviewDialog = dynamic(() => import('@/components/Profile/EditOverviewDialog'), { ssr: false });
+const EditServicesDialog = dynamic(() => import('@/components/Profile/EditServicesDialog'), { ssr: false });
+const EditSubspecialtiesDialog = dynamic(() => import('@/components/Profile/EditSubspecialtiesDialog'), { ssr: false });
+const EditClinicDialog = dynamic(() => import('@/components/Profile/EditClinicDialog'), { ssr: false });
+const EditHoursDialog = dynamic(() => import('@/components/Profile/EditHoursDialog'), { ssr: false });
+const EditEducationDialog = dynamic(() => import('@/components/Profile/EditEducationDialog'), { ssr: false });
+const EditCertsDialog = dynamic(() => import('@/components/Profile/EditCertsDialog'), { ssr: false });
+const EditMembershipsDialog = dynamic(() => import('@/components/Profile/EditMembershipsDialog'), { ssr: false });
+const EditAwardsDialog = dynamic(() => import('@/components/Profile/EditAwardsDialog'), { ssr: false });
+const EditSocialLinksDialog = dynamic(() => import('@/components/Profile/EditSocialLinksDialog'), { ssr: false });
 
 /* building blocks (kept) */
 import SectionCard from '@/components/Profile/SectionCard';
 import InfoTile from '@/components/Profile/InfoTile';
 import ChipGroup from '@/components/Profile/ChipGroup';
 import EmptyPrompt from '@/components/Profile/EmptyPrompt';
-import HoursGrid from '@/components/Profile/HoursGrid';
 import SocialLinks from '@/components/Profile/SocialLinks';
 import Gallery from '@/components/Profile/Gallery';
 import EditPaymentDialog from '@/components/Profile/EditPaymentDialog';
 import useNormalizedClinics from '@/components/Profile/useNormalizedClinics';
+import ProfileHero from '@/components/Profile/ProfileHero';
+import ProfileTabs from '@/components/Profile/ProfileTabs';
+import CompletionCard from '@/components/Profile/CompletionCard';
+import ShareDialog from '@/components/Profile/ShareDialog';
+import PublicProfileView from '@/components/Profile/PublicProfileView';
+import PostsSection from '@/components/Profile/PostsSection';
 
 export default function DoctorProfilePage() {
   const router = useRouter();
@@ -78,6 +92,12 @@ export default function DoctorProfilePage() {
   const [loading, setLoading] = React.useState(true);
   const [err, setErr] = React.useState('');
   const [snack, setSnack] = React.useState({ open: false, msg: '', severity: 'success' });
+  const [tab, setTab] = React.useState('about');
+  const [shareOpen, setShareOpen] = React.useState(false);
+  const [previewOpen, setPreviewOpen] = React.useState(false);
+  const [shareUrl, setShareUrl] = React.useState('');
+  const [privacySaving, setPrivacySaving] = React.useState(false);
+  const [visitsCount, setVisitsCount] = React.useState(0);
 
   const clinicsList = useNormalizedClinics(doctor);
 
@@ -102,7 +122,34 @@ export default function DoctorProfilePage() {
     if (q.lang) setIsArabic(String(q.lang).toLowerCase().startsWith('ar'));
     else if (q.ar) setIsArabic(q.ar === '1' || String(q.ar).toLowerCase() === 'true');
     else setIsArabic(true);
+    if (['about', 'services', 'booking', 'gallery', 'reviews', 'posts'].includes(String(q.tab))) setTab(String(q.tab));
   }, [router.query]);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || !user?.uid) return;
+    setShareUrl(`${window.location.origin}/doctor/public/${user.uid}`);
+  }, [user?.uid]);
+
+  // Real visit count for the social stat strip. Aggregation avoids downloading
+  // the appointment history; if the backend does not support it we simply omit
+  // the stat instead of guessing.
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || !user?.uid) return undefined;
+    let active = true;
+    (async () => {
+      try {
+        const col = collection(db, 'appointments');
+        const snaps = await Promise.all(['doctorUID', 'doctorId', 'doctorID'].map((field) => (
+          getCountFromServer(query(col, where(field, '==', user.uid))).catch(() => null)
+        )));
+        const total = snaps.reduce((sum, snap) => sum + (snap?.data()?.count || 0), 0);
+        if (active && total > 0) setVisitsCount(total);
+      } catch {
+        /* aggregation is optional */
+      }
+    })();
+    return () => { active = false; };
+  }, [user?.uid]);
 
   React.useEffect(() => {
     if (!mounted) return;
@@ -280,6 +327,10 @@ export default function DoctorProfilePage() {
     try {
       if (!files || !files.length || !user?.uid) return;
       const uploaded = [];
+      const storage = await ensureStorage();
+      // Storage helpers are imported on demand: the SDK never ships with the
+      // profile page's initial JS.
+      const { ref: storageRef, uploadBytes, getDownloadURL } = await import('firebase/storage');
       for (const file of files) {
         const path = `doctors/${user.uid}/profile/${Date.now()}_${file.name}`;
         const ref = storageRef(storage, path);
@@ -355,20 +406,141 @@ export default function DoctorProfilePage() {
 
   const dir = isArabic ? 'rtl' : 'ltr';
 
-  const navItems = [
-    { id: 'overview', label: t('Overview', 'نظرة عامة'), icon: <PersonIcon /> },
-    { id: 'payment', label: t('Payment', 'الدفع'), icon: <MonetizationOnIcon /> },
-    { id: 'services', label: t('Services', 'الخدمات'), icon: <MedicalServicesIcon /> },
-    { id: 'subspecialties', label: t('Subspecialties', 'التخصصات الفرعية'), icon: <LocalHospitalIcon /> },
-    { id: 'clinic', label: t('Clinics', 'العيادات'), icon: <PlaceIcon /> },
-    { id: 'hours', label: t('Hours', 'الساعات'), icon: <AccessTimeIcon /> },
-    { id: 'education', label: t('Education', 'التعليم'), icon: <SchoolIcon /> },
-    { id: 'certs', label: t('Certs', 'الشهادات'), icon: <WorkspacePremiumIcon /> },
-    { id: 'memberships', label: t('Memberships', 'العضويات'), icon: <GroupsIcon /> },
-    { id: 'awards', label: t('Awards', 'الجوائز'), icon: <WorkspacePremiumIcon /> },
-    { id: 'links', label: t('Links', 'الروابط'), icon: <PublicIcon /> },
-    { id: 'photos', label: t('Photos', 'الصور'), icon: <PhotoLibraryIcon /> },
-  ];
+  const selectTab = (value) => {
+    setTab(value);
+    if (router.isReady) {
+      const next = { ...router.query, tab: value };
+      Object.keys(next).forEach((key) => { if (next[key] === '' || next[key] == null) delete next[key]; });
+      router.replace({ pathname: router.pathname, query: next }, undefined, { shallow: true, scroll: false });
+    }
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  /* ---- public persona data ---- */
+  const reviews = React.useMemo(() => (Array.isArray(doctor?.reviews) ? doctor.reviews.filter(Boolean) : []), [doctor]);
+  const posts = React.useMemo(() => (Array.isArray(doctor?.posts) ? doctor.posts.filter(Boolean) : []), [doctor]);
+  const services = React.useMemo(() => {
+    const extras = Array.isArray(doctor?.extraServices)
+      ? doctor.extraServices.filter((item) => item && item.active !== false)
+      : [];
+    if (extras.length) return extras;
+    return (Array.isArray(doctor?.services) ? doctor.services.filter(Boolean) : [])
+      .map((name, index) => ({ id: `service_${index}`, name_ar: name, name_en: name, price: 0 }));
+  }, [doctor]);
+
+  const ratingValue = React.useMemo(() => {
+    const stored = Number(doctor?.rating || 0);
+    if (stored > 0) return stored;
+    if (!reviews.length) return 0;
+    const sum = reviews.reduce((total, review) => total + (Number(review.rating) || 0), 0);
+    return Math.round((sum / reviews.length) * 10) / 10;
+  }, [doctor, reviews]);
+
+  const available = doctor?.isAvailable !== false && doctor?.acceptingBookings !== false;
+  const identity = React.useMemo(() => [
+    isArabic ? doctor?.specialty_ar : doctor?.specialty_en,
+    doctor?.experienceYears ? t(`${doctor.experienceYears} yrs experience`, `خبرة ${doctor.experienceYears} سنة`) : '',
+    doctor?.city || doctor?.clinic?.address_ar || clinicsList[0]?.address_ar || '',
+  ].filter(Boolean).join(' · '), [doctor, clinicsList, isArabic, t]);
+
+  const stats = React.useMemo(() => {
+    const out = [];
+    const patients = Number(doctor?.patientsCount || doctor?.totalPatients || 0);
+    if (patients > 0) out.push({ key: 'patients', label: t('Patients', 'مرضى'), value: patients.toLocaleString(isArabic ? 'ar-EG' : 'en-US') });
+    const visits = Number(doctor?.visitsCount || doctor?.totalVisits || visitsCount || 0);
+    if (visits > 0) out.push({ key: 'visits', label: t('Visits', 'زيارة'), value: visits.toLocaleString(isArabic ? 'ar-EG' : 'en-US') });
+    if (doctor?.experienceYears) out.push({ key: 'years', label: t('Years', 'سنة خبرة'), value: String(doctor.experienceYears) });
+    if (ratingValue > 0) out.push({ key: 'rating', label: t(`Rating${reviews.length ? ` (${reviews.length})` : ''}`, `تقييم${reviews.length ? ` (${reviews.length})` : ''}`), value: `★ ${ratingValue}` });
+    return out;
+  }, [doctor, ratingValue, reviews.length, visitsCount, isArabic, t]);
+
+  const highlights = React.useMemo(() => [
+    { id: 'services', label: t('Services', 'الخدمات'), icon: <MedicalServicesIcon />, count: services.length },
+    { id: 'booking', label: t('Clinics', 'العيادات'), icon: <PlaceIcon />, count: clinicsList.length },
+    {
+      id: 'about',
+      label: t('Credentials', 'الشهادات'),
+      icon: <WorkspacePremiumIcon />,
+      count: (doctor?.certifications?.length || 0) + (doctor?.education?.length || 0),
+    },
+    { id: 'gallery', label: t('Gallery', 'المعرض'), icon: <PhotoLibraryIcon />, count: allImages.length },
+    { id: 'reviews', label: t('Reviews', 'الآراء'), icon: <ReviewsIcon />, count: reviews.length },
+    { id: 'posts', label: t('Posts', 'المنشورات'), icon: <ArticleIcon />, count: posts.length },
+  ], [allImages.length, clinicsList.length, doctor, reviews.length, posts.length, services.length, t]);
+
+  const tabItems = React.useMemo(() => [
+    { id: 'about', label: t('About', 'نبذة'), icon: <PersonIcon fontSize="small" /> },
+    { id: 'services', label: t('Services & prices', 'الخدمات والأسعار'), icon: <MedicalServicesIcon fontSize="small" />, count: services.length },
+    { id: 'booking', label: t('Appointments', 'المواعيد'), icon: <CalendarMonthIcon fontSize="small" />, count: clinicsList.length },
+    { id: 'gallery', label: t('Gallery', 'المعرض'), icon: <PhotoLibraryIcon fontSize="small" />, count: allImages.length },
+    { id: 'reviews', label: t('Reviews', 'التقييمات'), icon: <ReviewsIcon fontSize="small" />, count: reviews.length },
+    { id: 'posts', label: t('Posts', 'المنشورات'), icon: <ArticleIcon fontSize="small" />, count: posts.length },
+  ], [allImages.length, clinicsList.length, posts.length, reviews.length, services.length, t]);
+
+  const completionItems = React.useMemo(() => ([
+    { id: 'bio', weight: 10, ok: !!(doctor?.bio_ar || doctor?.bio_en), label: t('Add a short bio', 'أضف نبذة قصيرة'), onAction: () => openDlg('overview') },
+    { id: 'subspecialties', weight: 5, ok: !!doctor?.subspecialties?.length, label: t('Add subspecialties', 'أضف تخصصات فرعية'), onAction: () => openDlg('subspecialties') },
+    { id: 'services', weight: 10, ok: services.length > 0, label: t('List your services', 'اذكر خدماتك'), onAction: () => selectTab('services') },
+    { id: 'prices', weight: 5, ok: Number(doctor?.checkupPrice) > 0, label: t('Set your checkup price', 'حدّد سعر الكشف'), onAction: () => selectTab('services') },
+    { id: 'clinic', weight: 10, ok: clinicsList.length > 0, label: t('Add a clinic', 'أضف عيادة'), onAction: () => selectTab('booking') },
+    { id: 'hours', weight: 10, ok: clinicsList.some((clinic) => clinic.working_hours), label: t('Set working hours', 'حدّد ساعات العمل'), onAction: () => selectTab('booking') },
+    { id: 'education', weight: 5, ok: !!doctor?.education?.length, label: t('Add education', 'أضف التعليم'), onAction: () => openDlg('education') },
+    { id: 'certs', weight: 5, ok: !!doctor?.certifications?.length, label: t('Add certifications', 'أضف الشهادات'), onAction: () => openDlg('certs') },
+    { id: 'gallery', weight: 10, ok: allImages.length >= 3, label: t('Add 3 clinic photos', 'أضف ٣ صور للعيادة'), onAction: () => selectTab('gallery') },
+    { id: 'socials', weight: 5, ok: !!(doctor?.socials && Object.values(doctor.socials).some(Boolean)), label: t('Link a social profile', 'اربط حسابًا اجتماعيًا'), onAction: () => openDlg('links') },
+    { id: 'payment', weight: 5, ok: !!doctor?.payment, label: t('Add payment details', 'أضف بيانات الدفع'), onAction: () => openDlg('payment') },
+    { id: 'awards', weight: 5, ok: !!doctor?.awards?.length, label: t('Add an award', 'أضف جائزة'), onAction: () => openDlg('awards') },
+    { id: 'posts', weight: 5, ok: posts.length > 0, label: t('Publish your first post', 'انشر أول منشور'), onAction: () => selectTab('posts') },
+    { id: 'reviews', weight: 5, ok: reviews.length > 0, label: t('Collect patient reviews', 'اجمع آراء المرضى'), onAction: () => selectTab('reviews') },
+    { id: 'experience', weight: 5, ok: Number(doctor?.experienceYears) > 0, label: t('Add years of experience', 'أضف سنوات الخبرة'), onAction: () => openDlg('overview') },
+  ]), [doctor, clinicsList, services.length, allImages.length, posts.length, reviews.length, t]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const completion = completionItems.reduce((total, item) => total + (item.ok ? item.weight : 0), 0);
+  const missingItems = completionItems.filter((item) => !item.ok);
+
+  const badges = React.useMemo(() => ([
+    { id: 'years', ok: Number(doctor?.experienceYears) >= 5, label: t('5+ years of practice', '٥+ سنوات خبرة') },
+    { id: 'reviews', ok: reviews.length >= 50 && ratingValue >= 4.5, label: t('50 five-star reviews', '٥٠ تقييم ٥ نجوم') },
+    { id: 'visits', ok: Number(doctor?.visitsCount || doctor?.totalVisits || visitsCount || 0) >= 100, label: t('100 visits', '١٠٠ زيارة') },
+    { id: 'profile', ok: completion >= 100, label: t('Complete profile', 'ملف مكتمل') },
+  ].filter((badge) => badge.ok)), [doctor, reviews.length, ratingValue, completion, visitsCount, t]);
+
+  const privacy = React.useMemo(() => ({
+    services: true, clinics: true, hours: true, reviews: true, gallery: true, payment: false,
+    ...(doctor?.profilePrivacy || {}),
+  }), [doctor]);
+
+  const togglePrivacy = async (key, value) => {
+    if (!user?.uid || privacySaving) return;
+    const next = { ...privacy, [key]: value };
+    setPrivacySaving(true);
+    try {
+      await updateDoc(doc(db, 'doctors', user.uid), { profilePrivacy: next });
+      setDoctor((prev) => ({ ...(prev || {}), profilePrivacy: next }));
+    } catch (error) {
+      console.error(error);
+      setSnack({ open: true, severity: 'error', msg: t('Could not update privacy', 'تعذر تحديث الخصوصية') });
+    } finally {
+      setPrivacySaving(false);
+    }
+  };
+
+  const savePosts = async (nextPosts) => {
+    if (!user?.uid) return;
+    try {
+      await updateDoc(doc(db, 'doctors', user.uid), { posts: nextPosts });
+      setDoctor((prev) => ({ ...(prev || {}), posts: nextPosts }));
+    } catch (error) {
+      console.error(error);
+      setSnack({ open: true, severity: 'error', msg: t('Could not save the post', 'تعذر حفظ المنشور') });
+    }
+  };
+
+  const reviewBuckets = React.useMemo(() => ([5, 4, 3, 2, 1].map((star) => ({
+    star,
+    count: reviews.filter((review) => Math.round(Number(review.rating) || 0) === star).length,
+  }))), [reviews]);
+
 
   const copy = async (txt) => {
     try {
@@ -431,167 +603,41 @@ export default function DoctorProfilePage() {
     <AppLayout>
       <Box dir={dir} sx={{ textAlign: isArabic ? 'right' : 'left' }}>
         <Container maxWidth="md" sx={{ pt: 2 }}>
-          {/* Header */}
-          <Paper
-            elevation={0}
-            sx={{
-              p: { xs: 3, md: 4 },
-              borderRadius: 5,
-              overflow: 'hidden',
-              position: 'relative',
-              background: 'linear-gradient(135deg, #1976d2 0%, #1565c0 100%)',
-              color: 'white',
-              boxShadow: '0 20px 40px -10px rgba(25, 118, 210, 0.4)',
-              mb: 3,
-              '&:before': {
-                content: '""',
-                position: 'absolute',
-                top: -100,
-                right: -100,
-                width: 400,
-                height: 400,
-                background: 'radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%)',
-                borderRadius: '50%',
-                pointerEvents: 'none',
-              },
-            }}
-          >
-            {loading ? (
-              <Stack direction={isArabic ? 'row-reverse' : 'row'} spacing={3} alignItems="center" justifyContent="space-between">
-                <Stack direction={isArabic ? 'row-reverse' : 'row'} spacing={3} alignItems="center">
-                  <Skeleton variant="circular" width={120} height={120} sx={{ bgcolor: 'rgba(255,255,255,0.2)' }} />
-                  <Box sx={{ minWidth: 0 }}>
-                    <Skeleton variant="text" width={240} height={40} sx={{ bgcolor: 'rgba(255,255,255,0.2)' }} />
-                    <Skeleton variant="text" width={160} sx={{ bgcolor: 'rgba(255,255,255,0.2)' }} />
-                  </Box>
-                </Stack>
-                <Skeleton variant="rounded" width={120} height={48} sx={{ bgcolor: 'rgba(255,255,255,0.2)' }} />
-              </Stack>
-            ) : (
-              <Stack direction={isArabic ? 'row-reverse' : 'row'} spacing={3} alignItems="center" justifyContent="space-between">
-                <Stack direction={isArabic ? 'row-reverse' : 'row'} spacing={3} alignItems="center" sx={{ position: 'relative' }}>
-                  <Avatar
-                    src={avatarUrl || undefined}
-                    alt="Profile"
-                    sx={{
-                      width: 120, height: 120,
-                      bgcolor: 'white', color: 'primary.main',
-                      fontWeight: 900,
-                      border: '4px solid rgba(255,255,255,0.3)',
-                      boxShadow: '0 8px 32px rgba(0,0,0,0.2)',
-                      fontSize: '2.5rem',
-                    }}
-                  >
-                    Dr
-                  </Avatar>
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography
-                      variant="h3" fontWeight={900} noWrap
-                      title={doctor ? (isArabic ? doctor?.name_ar : doctor?.name_en) : ''}
-                      sx={{
-                        fontSize: { xs: '1.75rem', md: '2.5rem' },
-                        mb: 0.5,
-                        textShadow: '0 2px 4px rgba(0,0,0,0.1)'
-                      }}
-                    >
-                      {doctor ? (isArabic ? doctor?.name_ar : doctor?.name_en) : t('Doctor', 'الطبيب')}
-                    </Typography>
-                    <Typography variant="h6" sx={{ opacity: 0.9, fontWeight: 500 }} noWrap>
-                      {doctor ? (isArabic ? doctor?.specialty_ar : doctor?.specialty_en) : '—'}
-                    </Typography>
-                  </Box>
-                </Stack>
+          {/* Social header */}
+          {loading ? (
+            <Skeleton variant="rounded" height={240} sx={{ borderRadius: 5 }} />
+          ) : doctor ? (
+            <ProfileHero
+              doctor={doctor}
+              isArabic={isArabic}
+              t={t}
+              avatarUrl={avatarUrl}
+              stats={stats}
+              highlights={highlights}
+              identity={identity}
+              available={available}
+              completion={completion}
+              onEdit={() => openDlg('overview')}
+              onPreview={() => setPreviewOpen(true)}
+              onShare={() => setShareOpen(true)}
+              onRefresh={fetchDoctor}
+              onHighlight={selectTab}
+            />
+          ) : null}
 
-                <Stack direction={isArabic ? 'row-reverse' : 'row'} spacing={1.5}>
-                  <Tooltip title={t('Refresh', 'تحديث')}>
-                    <IconButton onClick={fetchDoctor} sx={{ color: 'white', bgcolor: 'rgba(255,255,255,0.1)', '&:hover': { bgcolor: 'rgba(255,255,255,0.2)' } }}>
-                      <RefreshIcon />
-                    </IconButton>
-                  </Tooltip>
-                  <Button
-                    variant="outlined"
-                    startIcon={<EditIcon />}
-                    onClick={() => openDlg('overview')}
-                    sx={{
-                      color: 'white',
-                      borderColor: 'rgba(255,255,255,0.4)',
-                      borderRadius: 3,
-                      backdropFilter: 'blur(10px)',
-                      bgcolor: 'rgba(255,255,255,0.1)',
-                      '&:hover': { bgcolor: 'rgba(255,255,255,0.2)', borderColor: 'white' }
-                    }}
-                  >
-                    {t('Edit', 'تعديل')}
-                  </Button>
-                  <Button
-                    variant="contained"
-                    startIcon={<PublicIcon />}
-                    onClick={() => router.push(withLang('/doctor/details'))}
-                    sx={{
-                      bgcolor: 'white',
-                      color: 'primary.main',
-                      borderRadius: 3,
-                      fontWeight: 700,
-                      boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
-                      '&:hover': { bgcolor: 'grey.50' }
-                    }}
-                  >
-                    {t('Details', 'التفاصيل')}
-                  </Button>
-                </Stack>
-              </Stack>
-            )}
+          {!loading && doctor && (
+            <>
+              <Box sx={{ mt: 1.5 }}>
+                <CompletionCard percent={completion} missing={missingItems} t={t} />
+              </Box>
+              <Box sx={{ mt: 1.5 }}>
+                <ProfileTabs tabs={tabItems} value={tab} onChange={selectTab} isArabic={isArabic} />
+              </Box>
+            </>
+          )}
 
-            {/* Sticky inline pill navigation */}
-            <Box
-              sx={{
-                mt: 4,
-                display: 'flex',
-                gap: 1.5,
-                overflowX: 'auto',
-                pb: 1,
-                flexDirection: isArabic ? 'row-reverse' : 'row',
-                position: 'sticky',
-                top: 8,
-                zIndex: 1,
-                '&::-webkit-scrollbar': { display: 'none' },
-              }}
-            >
-              {navItems.map((item) => (
-                <Button
-                  key={item.id}
-                  startIcon={item.icon}
-                  onClick={() => {
-                    const el = document.getElementById(item.id);
-                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  }}
-                  sx={{
-                    flexShrink: 0,
-                    borderRadius: 999,
-                    textTransform: 'none',
-                    fontWeight: 700,
-                    px: 3,
-                    py: 1,
-                    bgcolor: 'rgba(255,255,255,0.15)',
-                    color: 'white',
-                    backdropFilter: 'blur(10px)',
-                    border: '1px solid rgba(255,255,255,0.2)',
-                    transition: 'all 0.2s ease',
-                    '&:hover': {
-                      bgcolor: 'white',
-                      color: 'primary.main',
-                      transform: 'translateY(-2px)',
-                      boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
-                    },
-                  }}
-                >
-                  {item.label}
-                </Button>
-              ))}
-            </Box>
-          </Paper>
-
-          {/* Upload bar */}
+          {/* Upload bar — management tools live on the About tab */}
+          {tab === 'about' && (
           <Paper
             elevation={0}
             sx={{
@@ -678,6 +724,7 @@ export default function DoctorProfilePage() {
               </Stack>
             </Box>
           </Paper>
+          )}
 
           {/* Content */}
           {loading ? (
@@ -699,6 +746,7 @@ export default function DoctorProfilePage() {
           ) : (
             <>
               {/* Overview */}
+              {tab === 'about' && (
               <Box sx={{ mt: 2 }}>
                 <SectionCard
                   id="overview"
@@ -739,8 +787,10 @@ export default function DoctorProfilePage() {
                   </Grid>
                 </SectionCard>
               </Box>
+              )}
 
               {/* Payment */}
+              {tab === 'about' && (
               <Box sx={{ mt: 1.25 }}>
                 <SectionCard
                   id="payment"
@@ -885,7 +935,9 @@ export default function DoctorProfilePage() {
                   )}
                 </SectionCard>
               </Box>
+              )}
               {/* Services & Subspecialties */}
+              {tab === 'services' && (
               <Grid container spacing={1.25} sx={{ mt: 0.5 }}>
                 <Grid item xs={12} md={6}>
                   <SectionCard
@@ -971,10 +1023,12 @@ export default function DoctorProfilePage() {
                   </SectionCard>
                 </Grid>
               </Grid>
+              )}
 
 
               {/* Clinics & Hours */}
               {/* Clinics Management */}
+              {tab === 'booking' && (
               <Box sx={{ mt: 2 }}>
                 <SectionCard
                   id="clinic"
@@ -1135,8 +1189,10 @@ export default function DoctorProfilePage() {
                   </Stack>
                 </SectionCard>
               </Box>
+              )}
 
               {/* Education, Certs, Memberships, Awards */}
+              {tab === 'about' && (
               <Grid container spacing={1.25} sx={{ mt: 0.5 }}>
                 <Grid item xs={12} md={6}>
                   <SectionCard
@@ -1219,8 +1275,10 @@ export default function DoctorProfilePage() {
                   </SectionCard>
                 </Grid>
               </Grid>
+              )}
 
               {/* Online Presence */}
+              {tab === 'about' && (
               <Box sx={{ mt: 1.25 }}>
                 <SectionCard
                   id="links"
@@ -1237,8 +1295,10 @@ export default function DoctorProfilePage() {
                   )}
                 </SectionCard>
               </Box>
+              )}
 
               {/* Photos */}
+              {tab === 'gallery' && (
               <Box sx={{ mt: 2 }}>
                 <SectionCard
                   id="photos"
@@ -1260,6 +1320,123 @@ export default function DoctorProfilePage() {
                   )}
                 </SectionCard>
               </Box>
+              )}
+
+              {/* Posts */}
+              {tab === 'posts' && (
+                <Box sx={{ mt: 2 }}>
+                  <PostsSection posts={posts} isArabic={isArabic} t={t} onSave={savePosts} />
+                </Box>
+              )}
+
+              {/* Reviews */}
+              {tab === 'reviews' && (
+                <Box sx={{ mt: 2 }}>
+                  <SectionCard
+                    id="reviews"
+                    icon={<ReviewsIcon />}
+                    title={t('Patient reviews', 'تقييمات المرضى')}
+                    rtl={isArabic}
+                    action={<Chip size="small" label={`${reviews.length}`} />}
+                  >
+                    {reviews.length === 0 ? (
+                      <EmptyPrompt
+                        rtl={isArabic}
+                        text={t('No reviews yet. Share your profile link so patients can rate their visit.',
+                          'لا توجد تقييمات بعد. شارك لينك ملفك ليقيّم المرضى زيارتهم.')}
+                        actionLabel={t('Share profile link', 'شارك لينك الملف')}
+                        onAction={() => setShareOpen(true)}
+                      />
+                    ) : (
+                      <Stack spacing={2}>
+                        <Stack direction={isArabic ? 'row-reverse' : 'row'} spacing={2.5} alignItems="center">
+                          <Box sx={{ textAlign: 'center', flexShrink: 0 }}>
+                            <Typography variant="h3" fontWeight={900} lineHeight={1}>{ratingValue || '—'}</Typography>
+                            <Stack direction="row" spacing={0.25} justifyContent="center" sx={{ color: '#ffb300', mt: 0.5 }}>
+                              {Array.from({ length: Math.round(ratingValue) }, (_, star) => <StarIcon key={star} sx={{ fontSize: 16 }} />)}
+                            </Stack>
+                            <Typography variant="caption" color="text.secondary">
+                              {t(`${reviews.length} reviews`, `${reviews.length} تقييم`)}
+                            </Typography>
+                          </Box>
+                          <Stack spacing={0.5} sx={{ flex: 1 }}>
+                            {reviewBuckets.map((bucket) => (
+                              <Stack key={bucket.star} direction="row" spacing={1} alignItems="center">
+                                <Typography variant="caption" sx={{ width: 20 }}>{bucket.star}★</Typography>
+                                <LinearProgress
+                                  variant="determinate"
+                                  value={reviews.length ? (bucket.count / reviews.length) * 100 : 0}
+                                  sx={{ height: 7, borderRadius: 999, flex: 1 }}
+                                  color="warning"
+                                />
+                                <Typography variant="caption" color="text.secondary" sx={{ width: 22, textAlign: 'end' }}>{bucket.count}</Typography>
+                              </Stack>
+                            ))}
+                          </Stack>
+                        </Stack>
+                        <Divider />
+                        <Stack spacing={1.5}>
+                          {reviews.map((review, index) => (
+                            <Paper key={review.id || index} variant="outlined" sx={{ p: 1.5, borderRadius: 2.5 }}>
+                              <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+                                <Typography variant="body2" fontWeight={800}>{review.patientName || t('Patient', 'مريض')}</Typography>
+                                <Stack direction="row" spacing={0.25} sx={{ color: '#ffb300' }}>
+                                  {Array.from({ length: Math.round(Number(review.rating) || 0) }, (_, star) => <StarIcon key={star} sx={{ fontSize: 14 }} />)}
+                                </Stack>
+                              </Stack>
+                              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{review.text}</Typography>
+                              {review.reply && (
+                                <Paper elevation={0} sx={{ p: 1, mt: 1, borderRadius: 2, bgcolor: 'action.hover' }}>
+                                  <Typography variant="caption" fontWeight={800}>{t('Clinic reply', 'رد العيادة')}</Typography>
+                                  <Typography variant="body2">{review.reply}</Typography>
+                                </Paper>
+                              )}
+                            </Paper>
+                          ))}
+                        </Stack>
+                        <Button variant="outlined" startIcon={<ShareIcon />} onClick={() => setShareOpen(true)} sx={{ alignSelf: 'flex-start', borderRadius: 2 }}>
+                          {t('Ask patients for a review', 'اطلب تقييم من المرضى')}
+                        </Button>
+                      </Stack>
+                    )}
+                  </SectionCard>
+                </Box>
+              )}
+
+              {/* Badges */}
+              {tab === 'about' && badges.length > 0 && (
+                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>
+                  {badges.map((badge) => (
+                    <Chip key={badge.id} icon={<WorkspacePremiumIcon />} label={badge.label} color="warning" variant="outlined" sx={{ fontWeight: 800 }} />
+                  ))}
+                </Stack>
+              )}
+
+              {/* Privacy */}
+              {tab === 'about' && (
+                <Box sx={{ mt: 1.25 }}>
+                  <SectionCard id="privacy" icon={<LockIcon />} title={t('Public profile privacy', 'خصوصية الملف العام')} rtl={isArabic} dense>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                      {t('Choose what patients can see on your public profile.', 'اختر ما يراه المرضى في ملفك العام.')}
+                    </Typography>
+                    <Stack spacing={0.25}>
+                      {[
+                        ['services', t('Services & prices', 'الخدمات والأسعار')],
+                        ['clinics', t('Clinics', 'العيادات')],
+                        ['hours', t('Working hours', 'ساعات العمل')],
+                        ['reviews', t('Reviews', 'التقييمات')],
+                        ['gallery', t('Gallery', 'المعرض')],
+                        ['payment', t('Payment details', 'بيانات الدفع')],
+                      ].map(([key, label]) => (
+                        <Stack key={key} direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+                          <Typography variant="body2">{label}</Typography>
+                          <Switch size="small" checked={!!privacy[key]} onChange={(event) => togglePrivacy(key, event.target.checked)} disabled={privacySaving} />
+                        </Stack>
+                      ))}
+                    </Stack>
+                  </SectionCard>
+                </Box>
+              )}
             </>
           )}
 
@@ -1297,6 +1474,32 @@ export default function DoctorProfilePage() {
       <EditAwardsDialog open={dlg.awards} onClose={() => closeDlg('awards')} isArabic={isArabic} awards={doctor?.awards || []} onSaved={fetchDoctor} />
       <EditSocialLinksDialog open={dlg.links} onClose={() => closeDlg('links')} isArabic={isArabic} socials={doctor?.socials || {}} onSaved={fetchDoctor} />
       <EditPaymentDialog open={dlg.payment} onClose={() => closeDlg('payment')} isArabic={isArabic} doctorUID={user?.uid} initial={doctor?.payment || {}} onSaved={fetchDoctor} />
+
+      <ShareDialog
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        url={shareUrl}
+        doctorName={doctor?.name_ar || doctor?.name_en || ''}
+        isArabic={isArabic}
+        t={t}
+        onCopied={() => setSnack({ open: true, severity: 'success', msg: t('Link copied', 'تم نسخ اللينك') })}
+      />
+
+      <Dialog open={previewOpen} onClose={() => setPreviewOpen(false)} fullWidth maxWidth="sm" dir={dir}>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, fontWeight: 900 }}>
+          {t('Preview as a patient', 'معاينة كالمريض')}
+          <Box sx={{ flex: 1 }} />
+          <Button size="small" startIcon={<ShareIcon />} onClick={() => { setPreviewOpen(false); setShareOpen(true); }}>
+            {t('Share', 'مشاركة')}
+          </Button>
+          <IconButton size="small" onClick={() => setPreviewOpen(false)} aria-label={t('Close', 'إغلاق')}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          <PublicProfileView doctor={doctor || {}} isArabic={isArabic} t={t} compact />
+        </DialogContent>
+      </Dialog>
 
       <Snackbar
         open={snack.open}
