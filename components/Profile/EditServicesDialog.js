@@ -142,7 +142,7 @@ export default function EditServicesDialog({
       <Stack spacing={1.25}>
         {/* Add row */}
         <Grid container spacing={1}>
-          <Grid item xs={12} md={7}>
+          <Grid size={{ xs: 12, md: 7 }}>
             <TextField
               size="small"
               fullWidth
@@ -151,7 +151,7 @@ export default function EditServicesDialog({
               onChange={(e) => setName(e.target.value)}
             />
           </Grid>
-          <Grid item xs={7} md={3}>
+          <Grid size={{ xs: 7, md: 3 }}>
             <TextField
               size="small"
               fullWidth
@@ -161,7 +161,7 @@ export default function EditServicesDialog({
               onChange={(e) => setPrice(e.target.value)}
             />
           </Grid>
-          <Grid item xs={5} md={2} sx={{ display: 'flex', alignItems: 'stretch' }}>
+          <Grid size={{ xs: 5, md: 2 }} sx={{ display: 'flex', alignItems: 'stretch' }}>
             <Button
               onClick={add}
               variant="contained"
@@ -186,7 +186,7 @@ export default function EditServicesDialog({
                 <Grid key={svc.id} container spacing={1} alignItems="center">
                   {editing ? (
                     <>
-                      <Grid item xs={12} md={7}>
+                      <Grid size={{ xs: 12, md: 7 }}>
                         <TextField
                           size="small"
                           fullWidth
@@ -195,7 +195,7 @@ export default function EditServicesDialog({
                           label={t('Service name (Arabic)', 'اسم الخدمة (عربي)')}
                         />
                       </Grid>
-                      <Grid item xs={7} md={3}>
+                      <Grid size={{ xs: 7, md: 3 }}>
                         <TextField
                           size="small"
                           fullWidth
@@ -205,7 +205,7 @@ export default function EditServicesDialog({
                           label={t('Price', 'السعر')}
                         />
                       </Grid>
-                      <Grid item xs={5} md={2}>
+                      <Grid size={{ xs: 5, md: 2 }}>
                         <Stack direction="row" spacing={0.5}>
                           <IconButton aria-label={t('Save', 'حفظ')} onClick={() => saveEdit(svc)}><CheckIcon /></IconButton>
                           <IconButton aria-label={t('Cancel', 'إلغاء')} onClick={cancelEdit}><CloseIcon /></IconButton>
@@ -214,13 +214,13 @@ export default function EditServicesDialog({
                     </>
                   ) : (
                     <>
-                      <Grid item xs={12} md={9}>
+                      <Grid size={{ xs: 12, md: 9 }}>
                         <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
                           <Chip label={svc.name_ar || '—'} sx={{ fontWeight: 800 }} />
                           <Chip label={`${Number(svc.price || 0)} ${isArabic ? 'ج.م' : 'EGP'}`} />
                         </Stack>
                       </Grid>
-                      <Grid item xs={12} md={3}>
+                      <Grid size={{ xs: 12, md: 3 }}>
                         <Stack direction="row" spacing={0.5} justifyContent="flex-end">
                           <IconButton aria-label={t('Edit', 'تعديل')} onClick={() => startEdit(svc)}><EditIcon /></IconButton>
                           <IconButton aria-label={t('Delete', 'حذف')} onClick={() => removeAt(svc.id)}><DeleteOutlineIcon color="error" /></IconButton>

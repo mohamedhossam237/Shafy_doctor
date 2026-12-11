@@ -34,9 +34,9 @@ export default function EditAwardsDialog({ open, onClose, isArabic = false, awar
       <Stack spacing={1.25}>
         {rows.map((row, i) => (
           <Grid key={i} container spacing={1}>
-            <Grid item xs={12} md={9}><TextField fullWidth label={t('Title','العنوان')} value={row.title} onChange={(e) => update(i, 'title', e.target.value)} /></Grid>
-            <Grid item xs={10} md={2.5}><TextField fullWidth label={t('Year','السنة')} value={row.year} onChange={(e) => update(i, 'year', e.target.value)} /></Grid>
-            <Grid item xs={2} md={0.5} sx={{ display: 'flex', alignItems: 'center' }}>
+            <Grid size={{ xs: 12, md: 9 }}><TextField fullWidth label={t('Title','العنوان')} value={row.title} onChange={(e) => update(i, 'title', e.target.value)} /></Grid>
+            <Grid size={{ xs: 10, md: 2.5 }}><TextField fullWidth label={t('Year','السنة')} value={row.year} onChange={(e) => update(i, 'year', e.target.value)} /></Grid>
+            <Grid size={{ xs: 2, md: 0.5 }} sx={{ display: 'flex', alignItems: 'center' }}>
               <IconButton color="error" onClick={() => remove(i)}><DeleteOutlineIcon /></IconButton>
             </Grid>
           </Grid>

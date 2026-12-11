@@ -43,7 +43,7 @@ import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 
 import { useAuth } from '@/providers/AuthProvider';
-import { auth, db, storage } from '@/lib/firebase';
+import { auth, db, ensureStorage } from '@/lib/firebase';
 import {
   collection,
   getDocs,
@@ -55,7 +55,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { addDoc } from '@/lib/offlineFirestore';
-import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
+
 
 /** Reusable section wrapper */
 function Section({ icon, title, children }) {
@@ -527,6 +527,8 @@ OCR text:
       const attachments = [];
       if (file) {
         const path = `reports_lab/${user.uid}/${Date.now()}_${file.name}`;
+        const storage = await ensureStorage();
+        const { ref: storageRef, uploadBytes, getDownloadURL } = await import('firebase/storage');
         const sref = storageRef(storage, path);
         await uploadBytes(sref, file);
         const url = await getDownloadURL(sref);

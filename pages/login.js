@@ -14,6 +14,8 @@ import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 
 import { useAuth } from '@/providers/AuthProvider';
+import { cacheDoctorProfile } from '@/lib/doctorProfile';
+import { writeSessionCache } from '@/lib/cache';
 import { db } from '@/lib/firebase';
 import {
   doc,
@@ -130,6 +132,13 @@ export default function LoginPage() {
         setErrorMsg(msg);
         openSnack(msg, 'error');
         return;
+      }
+
+      // Seed the shared auth cache before navigating: the dashboard then paints
+      // immediately instead of re-reading doctors/{uid} and re-verifying.
+      if (uid && gate.doctorData) {
+        cacheDoctorProfile(uid, gate.doctorData);
+        writeSessionCache(`auth_ok_${uid}`, { ok: true });
       }
 
       const isProfileCompleted = gate.doctorData?.profileCompleted === true;

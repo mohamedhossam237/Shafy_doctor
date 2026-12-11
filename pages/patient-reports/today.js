@@ -47,7 +47,7 @@ const withLangFactory = (isArabic) => (p) =>
 
 export default function TodayPatientReports() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, isDentist } = useAuth();
 
   // Arabic is default unless ?lang=en
   const isArabic = React.useMemo(
@@ -138,7 +138,7 @@ export default function TodayPatientReports() {
     <AppLayout>
       <Box dir={isArabic ? 'rtl' : 'ltr'} sx={{ textAlign: isArabic ? 'right' : 'left' }}>
         <Container disableGutters maxWidth="lg">
-          <ReportsHeader isArabic={isArabic} totalCount={totalCount} tab={tab} onTabChange={setTab} />
+          <ReportsHeader isArabic={isArabic} isDentist={isDentist} totalCount={totalCount} tab={tab} onTabChange={setTab} />
 
           {loading ? (
             <Box sx={{ py: 3 }}>

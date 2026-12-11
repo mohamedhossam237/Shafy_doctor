@@ -46,6 +46,7 @@ import AttachmentIcon from '@mui/icons-material/Attachment';
 import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/providers/AuthProvider';
 import { db } from '@/lib/firebase';
+import globalCache, { readSessionCache, writeSessionCache } from '@/lib/cache';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 
 /* ---------------- utils ---------------- */
@@ -70,18 +71,21 @@ function includesCI(hay, needle) {
   return String(hay || '').toLowerCase().includes(String(needle || '').toLowerCase());
 }
 
+// Build the formatter once: creating one per card per render is expensive.
+const REPORT_DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric', month: 'short', day: '2-digit',
+  hour: '2-digit', minute: '2-digit'
+});
+
 function fmtReportDate(d) {
   const dt = toDate(d);
   if (!dt) return '—';
-  return new Intl.DateTimeFormat(undefined, {
-    year: 'numeric', month: 'short', day: '2-digit',
-    hour: '2-digit', minute: '2-digit'
-  }).format(dt);
+  return REPORT_DATE_FORMATTER.format(dt);
 }
 
 /* -------------- Details Dialog -------------- */
 
-function ReportDetailsDialog({ open, onClose, report, isArabic, withLang }) {
+function ReportDetailsDialog({ open, onClose, report, isArabic, isDentist, withLang }) {
   if (!report) return null;
   const t = (en, ar) => (isArabic ? ar : en);
   const isLab = String(report?.type || '').toLowerCase() === 'lab';
@@ -99,7 +103,7 @@ function ReportDetailsDialog({ open, onClose, report, isArabic, withLang }) {
 
   const title =
     report?.titleAr || report?.titleEn || report?.title ||
-    (isLab ? t('Lab Report', 'تقرير معملي') : t('Medical Report', 'تقرير طبي'));
+    (isLab ? t('Lab Report', 'تقرير معملي') : isDentist ? t('Dental Report', 'تقرير أسنان') : t('Medical Report', 'تقرير طبي'));
 
   const apptHref = report?.appointmentId ? withLang(`/appointments/${report.appointmentId}`) : null;
   const patientHref = pId ? withLang(`/patients/${pId}`) : null;
@@ -387,7 +391,7 @@ function ReportDetailsDialog({ open, onClose, report, isArabic, withLang }) {
 
 export default function PatientReportsPage() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, isDentist } = useAuth();
 
   // Arabic is default unless explicitly overridden
   const isArabic = React.useMemo(() => {
@@ -420,32 +424,55 @@ export default function PatientReportsPage() {
   const [openDetails, setOpenDetails] = React.useState(false);
   const [selectedReport, setSelectedReport] = React.useState(null);
 
-  /* -------- load all doctor reports -------- */
+  /* -------- load all doctor reports (cache-first) -------- */
   React.useEffect(() => {
-    if (!user) return;
-    (async () => {
+    if (!user) return undefined;
+    const uid = user.uid;
+    let cancelled = false;
+
+    // Warm paint: restore the previous result instantly, then revalidate.
+    const cached = readSessionCache(`reports_${uid}`, 10 * 60 * 1000);
+    if (Array.isArray(cached)) {
+      setReports(cached);
+      setReportsLoading(false);
+    } else {
       setReportsLoading(true);
+    }
+
+    (async () => {
       try {
-        const qRef = query(collection(db, 'reports'), where('doctorUID', '==', user.uid));
+        const qRef = query(collection(db, 'reports'), where('doctorUID', '==', uid));
         const snap = await getDocs(qRef);
         const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         rows.sort((a, b) => (toDate(b?.date)?.getTime() || 0) - (toDate(a?.date)?.getTime() || 0));
+        if (cancelled) return;
         setReports(rows);
+        globalCache.reports = rows;
+        writeSessionCache(`reports_${uid}`, rows);
       } catch (e) {
+        if (cancelled) return;
         console.error(e);
         setSnack({ open: true, message: e?.message || (isArabic ? 'تعذر تحميل التقارير' : 'Failed to load reports'), severity: 'error' });
       } finally {
-        setReportsLoading(false);
+        if (!cancelled) setReportsLoading(false);
       }
     })();
-  }, [user, isArabic]);
+
+    return () => { cancelled = true; };
+  }, [user?.uid, isArabic]);
 
   /* -------- load patients (to get phone/name for search) -------- */
   React.useEffect(() => {
-    if (!user) return;
+    if (!user) return undefined;
+    const uid = user.uid;
+    let cancelled = false;
+
+    const cached = readSessionCache(`patients_map_${uid}`, 10 * 60 * 1000);
+    if (cached && typeof cached === 'object') setPatientsMap(cached);
+
     (async () => {
       try {
-        const pRef = query(collection(db, 'patients'), where('registeredBy', '==', user.uid));
+        const pRef = query(collection(db, 'patients'), where('registeredBy', '==', uid));
         const snap = await getDocs(pRef);
         const map = {};
         snap.docs.forEach((d) => {
@@ -455,12 +482,16 @@ export default function PatientReportsPage() {
             phone: data?.phone || data?.mobile || '',
           };
         });
+        if (cancelled) return;
         setPatientsMap(map);
+        writeSessionCache(`patients_map_${uid}`, map);
       } catch (e) {
         // soft-fail (search will just use what's inside report)
       }
     })();
-  }, [user]);
+
+    return () => { cancelled = true; };
+  }, [user?.uid]);
 
   /* -------- filters + derived list -------- */
   const filteredReports = React.useMemo(() => {
@@ -523,7 +554,7 @@ export default function PatientReportsPage() {
                 <ArrowBackIcon />
               </IconButton>
               <Typography variant="h5" fontWeight={800}>
-                {isArabic ? 'تقارير المرضى' : 'Patient Reports'}
+                {isDentist ? (isArabic ? 'تقارير الأسنان' : 'Dental Reports') : (isArabic ? 'تقارير المرضى' : 'Patient Reports')}
               </Typography>
             </Stack>
           </Stack>
@@ -613,7 +644,8 @@ export default function PatientReportsPage() {
                   const pPhone = r?.patientPhone || '';
                   const isLab = String(r?.type || '').toLowerCase() === 'lab';
                   const chipIcon = isLab ? <ScienceIcon /> : <LocalHospitalIcon />;
-                  const title = r?.titleAr || r?.titleEn || r?.title || (isLab ? (isArabic ? 'تقرير معملي' : 'Lab Report') : (isArabic ? 'تقرير طبي' : 'Medical Report'));
+                  const defaultTitle = isDentist ? (isArabic ? 'تقرير أسنان' : 'Dental Report') : (isArabic ? 'تقرير طبي' : 'Medical Report');
+                  const title = r?.titleAr || r?.titleEn || r?.title || (isLab ? (isArabic ? 'تقرير معملي' : 'Lab Report') : defaultTitle);
                   return (
                     <Grid key={r.id} item xs={12}>
                       <Paper
@@ -704,6 +736,7 @@ export default function PatientReportsPage() {
         open={openDetails}
         onClose={() => setOpenDetails(false)}
         report={selectedReport}
+        isDentist={isDentist}
         isArabic={isArabic}
         withLang={withLang}
       />

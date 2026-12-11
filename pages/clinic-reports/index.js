@@ -78,7 +78,8 @@ import {
   normalizeStatus,
   receivedOf,
 } from '@/lib/clinic/analytics';
-import { Donut, FunnelBars, Heatmap, MiniBars, ProgressRing, Sparkline } from '@/components/reports/clinic/Charts';
+import { Donut, FunnelBars, Heatmap, MiniBars, ProgressRing } from '@/components/reports/clinic/Charts';
+import { KpiCard, SurfaceCard, TrendChip } from '@/components/reports/clinic/Cards';
 
 /* ---------------- constants & utils ---------------- */
 
@@ -127,86 +128,6 @@ const STATUS_META = {
 function StatusChip({ status, isArabic }) {
   const meta = STATUS_META[status] || STATUS_META.pending;
   return <Chip size="small" label={isArabic ? meta.ar : meta.en} color={meta.color} variant="outlined" sx={{ fontWeight: 700 }} />;
-}
-
-function SurfaceCard({ title, subtitle, action, children, sx, icon }) {
-  return (
-    <Paper
-      className="animate-fade-in"
-      elevation={0}
-      sx={{ p: { xs: 2, md: 2.5 }, borderRadius: 4, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper', height: '100%', ...sx }}
-    >
-      <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1.5} sx={{ mb: children ? 2 : 0 }}>
-        <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
-          {icon && (
-            <Box sx={{ width: 36, height: 36, borderRadius: 2, display: 'grid', placeItems: 'center', flexShrink: 0, bgcolor: (t) => alpha(t.palette.primary.main, 0.1), color: 'primary.main' }}>
-              {icon}
-            </Box>
-          )}
-          <Box sx={{ minWidth: 0 }}>
-            <Typography variant="subtitle1" fontWeight={800} noWrap>{title}</Typography>
-            {subtitle && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{subtitle}</Typography>}
-          </Box>
-        </Stack>
-        {action}
-      </Stack>
-      {children}
-    </Paper>
-  );
-}
-
-function TrendChip({ value, invert = false, compact = false }) {
-  if (value === undefined || value === null || Number.isNaN(Number(value))) return null;
-  const n = Math.round(Number(value));
-  const positive = invert ? n <= 0 : n >= 0;
-  const color = n === 0 ? 'default' : positive ? 'success' : 'error';
-  return (
-    <Chip
-      size="small"
-      color={color}
-      variant="outlined"
-      icon={n >= 0 ? <TrendingUpIcon fontSize="small" /> : <TrendingDownIcon fontSize="small" />}
-      label={`${n > 0 ? '+' : ''}${n}%`}
-      sx={{ fontWeight: 800, height: 22, ...(compact ? { '& .MuiChip-label': { px: 0.75, fontSize: 11 } } : {}) }}
-    />
-  );
-}
-
-function KpiCard({ icon, label, value, hint, color = 'primary', trend, invertTrend, spark, onClick }) {
-  const theme = useTheme();
-  return (
-    <Paper
-      className="animate-fade-in"
-      elevation={0}
-      onClick={onClick}
-      role={onClick ? 'button' : undefined}
-      tabIndex={onClick ? 0 : undefined}
-      onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } : undefined}
-      sx={{
-        p: 2,
-        borderRadius: 4,
-        height: '100%',
-        minWidth: 0,
-        border: '1px solid',
-        borderColor: 'divider',
-        cursor: onClick ? 'pointer' : 'default',
-        transition: 'transform .2s ease, box-shadow .2s ease, border-color .2s ease',
-        '&:hover': onClick ? { transform: 'translateY(-3px)', borderColor: `${color}.main`, boxShadow: '0 14px 30px -18px rgba(15,23,42,.45)' } : undefined,
-        '&:focus-visible': onClick ? { outline: '2px solid', outlineColor: `${color}.main` } : undefined,
-      }}
-    >
-      <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
-        <Box sx={{ width: 38, height: 38, borderRadius: 2.5, display: 'grid', placeItems: 'center', bgcolor: alpha(theme.palette[color].main, 0.12), color: `${color}.main` }}>
-          {icon}
-        </Box>
-        {trend !== undefined && <TrendChip value={trend} invert={invertTrend} />}
-      </Stack>
-      <Typography variant="h5" fontWeight={900} sx={{ mt: 1.25, lineHeight: 1.15 }} noWrap title={String(value)}>{value}</Typography>
-      <Typography variant="body2" color="text.secondary" fontWeight={600} noWrap>{label}</Typography>
-      {hint && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }} noWrap>{hint}</Typography>}
-      {spark && <Box sx={{ mt: 1, opacity: 0.85 }}><Sparkline values={spark} color={theme.palette[color].main} height={26} /></Box>}
-    </Paper>
-  );
 }
 
 function DrillDrawer({ open, title, subtitle, rows, onClose, isArabic, withLang, onExport }) {
@@ -305,8 +226,8 @@ function PageSkeleton() {
         {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} variant="rounded" height={110} sx={{ flex: 1 }} />)}
       </Box>
       <Grid container spacing={2}>
-        <Grid item xs={12} md={8}><Skeleton variant="rounded" height={300} /></Grid>
-        <Grid item xs={12} md={4}><Skeleton variant="rounded" height={300} /></Grid>
+        <Grid size={{ xs: 12, md: 8 }}><Skeleton variant="rounded" height={300} /></Grid>
+        <Grid size={{ xs: 12, md: 4 }}><Skeleton variant="rounded" height={300} /></Grid>
       </Grid>
       <Skeleton variant="rounded" height={220} />
     </Stack>
@@ -1079,17 +1000,15 @@ export default function ClinicReportsPage() {
                 <Stack spacing={2}>
                   <Box
                     sx={{
-                      display: 'flex',
-                      gap: 1.5,
-                      overflowX: { xs: 'auto', md: 'visible' },
-                      pb: { xs: 1, md: 0 },
-                      '& > *': { minWidth: { xs: 168, md: 0 }, flex: { md: 1 } },
-                      '&::-webkit-scrollbar': { display: 'none' },
+                      display: 'grid',
+                      gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(6, minmax(0, 1fr))' },
+                      gap: { xs: 1.25, md: 1.5 },
                     }}
                   >
                     <KpiCard icon={<CalendarTodayIcon fontSize="small" />} label={t("Today's appointments", 'مواعيد النهاردة')}
-                      value={formatNum(analytics.today.total)} color="primary"
-                      hint={t(`${analytics.today.upcoming} upcoming`, `${analytics.today.upcoming} قادم`)}
+                      value={formatNum(analytics.today.total)} color="primary" featured
+                      hint={t(`${analytics.today.upcoming} upcoming · ${analytics.today.completed} seen`, `${analytics.today.upcoming} قادم · ${analytics.today.completed} تم كشفه`)}
+                      sx={{ gridColumn: { xs: 'span 2', md: 'span 2' } }}
                       onClick={() => openDrill(t("Today's appointments", 'مواعيد اليوم'), analytics.today.rows.map((row) => mapAppointment(row)))} />
                     <KpiCard icon={<AccessTimeIcon fontSize="small" />} label={t('Waiting now', 'في الانتظار')}
                       value={formatNum(analytics.today.waiting)} color="warning"
@@ -1120,7 +1039,7 @@ export default function ClinicReportsPage() {
                   </Box>
 
                   <Grid container spacing={2}>
-                    <Grid item xs={12} md={7}>
+                    <Grid size={{ xs: 12, md: 7 }}>
                       <SurfaceCard
                         title={t("Today's schedule", 'جدول اليوم')}
                         subtitle={t('Sorted by time · tap WhatsApp to remind a patient', 'مرتب بالوقت · اضغط واتساب لتذكير المريض')}
@@ -1165,7 +1084,7 @@ export default function ClinicReportsPage() {
                         )}
                       </SurfaceCard>
                     </Grid>
-                    <Grid item xs={12} md={5}>
+                    <Grid size={{ xs: 12, md: 5 }}>
                       <SurfaceCard
                         title={t('Monthly goal', 'هدف الشهر')}
                         subtitle={monthlyGoal.source === 'auto' ? t('Auto target: last month + 10%', 'هدف تلقائي: الشهر الماضي + ١٠٪') : t('Target from your profile', 'هدف محفوظ في ملفك')}
@@ -1201,7 +1120,7 @@ export default function ClinicReportsPage() {
                   </Grid>
 
                   <Grid container spacing={2}>
-                    <Grid item xs={12} md={6}>
+                    <Grid size={{ xs: 12, md: 6 }}>
                       <SurfaceCard
                         title={t('No-show risk', 'خطر الغياب')}
                         subtitle={t('Next appointments that need a confirmation', 'المواعيد القادمة التي تحتاج تأكيدًا')}
@@ -1242,7 +1161,7 @@ export default function ClinicReportsPage() {
                         )}
                       </SurfaceCard>
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid size={{ xs: 12, md: 6 }}>
                       <SurfaceCard title={t('Next best actions', 'أفضل خطوات تالية')} icon={<InsightsIcon fontSize="small" />}>
                         {!insights.length ? (
                           <Typography color="text.secondary" align="center" sx={{ py: 3 }}>{t('No urgent actions. Keep it up!', 'لا توجد خطوات عاجلة. استمر!')}</Typography>
@@ -1271,27 +1190,27 @@ export default function ClinicReportsPage() {
               {tab === 'performance' && (
                 <Stack spacing={2}>
                   <Grid container spacing={2}>
-                    <Grid item xs={6} md={3}>
+                    <Grid size={{ xs: 6, md: 3 }}>
                       <KpiCard icon={<CalendarTodayIcon fontSize="small" />} label={t('Visits', 'الزيارات')}
                         value={formatNum(analytics.range.current.total)} color="primary"
                         trend={compare ? analytics.range.growth?.total : undefined}
                         spark={analytics.range.series.map((point) => point.count)}
                         onClick={() => openDrill(t('All visits in range', 'كل الزيارات في الفترة'), scopedRows.map((row) => mapAppointment(row)))} />
                     </Grid>
-                    <Grid item xs={6} md={3}>
+                    <Grid size={{ xs: 6, md: 3 }}>
                       <KpiCard icon={<CheckCircleIcon fontSize="small" />} label={t('Completed', 'مكتمل')}
                         value={formatNum(analytics.range.current.completed)} color="success"
                         trend={compare ? analytics.range.growth?.completed : undefined}
                         spark={analytics.range.series.map((point) => point.completed)}
                         onClick={() => openDrill(t('Completed visits', 'الزيارات المكتملة'), scopedRows.filter((row) => row._status === 'completed').map((row) => mapAppointment(row)))} />
                     </Grid>
-                    <Grid item xs={6} md={3}>
+                    <Grid size={{ xs: 6, md: 3 }}>
                       <KpiCard icon={<PeopleIcon fontSize="small" />} label={t('Unique patients', 'مرضى فريدون')}
                         value={formatNum(analytics.range.current.seen)} color="info"
                         trend={compare ? analytics.range.growth?.seen : undefined}
                         onClick={() => openDrill(t('Patients seen', 'المرضى الذين تم كشفهم'), scopedRows.filter((row) => row._status === 'completed').map((row) => mapAppointment(row)))} />
                     </Grid>
-                    <Grid item xs={6} md={3}>
+                    <Grid size={{ xs: 6, md: 3 }}>
                       <KpiCard icon={<EventBusyIcon fontSize="small" />} label={t('Missed / cancelled', 'غياب/إلغاء')}
                         value={formatNum(analytics.range.current.missed)} color="warning"
                         trend={compare ? analytics.range.growth?.missed : undefined} invertTrend
@@ -1300,7 +1219,7 @@ export default function ClinicReportsPage() {
                   </Grid>
 
                   <Grid container spacing={2}>
-                    <Grid item xs={12} md={7}>
+                    <Grid size={{ xs: 12, md: 7 }}>
                       <SurfaceCard title={t('Conversion funnel', 'قمع التحويل')} subtitle={t('This month · where patients leak between booking and payment', 'هذا الشهر · أين يتسرب المرضى بين الحجز والدفع')} icon={<QueryStatsIcon fontSize="small" />}>
                         <FunnelBars
                           rtl={isArabic}
@@ -1339,7 +1258,7 @@ export default function ClinicReportsPage() {
                         </Stack>
                       </SurfaceCard>
                     </Grid>
-                    <Grid item xs={12} md={5}>
+                    <Grid size={{ xs: 12, md: 5 }}>
                       <SurfaceCard title={t('Status mix', 'توزيع الحالات')} subtitle={t('This month', 'هذا الشهر')} icon={<InsightsIcon fontSize="small" />}>
                         <Stack direction="row" spacing={2} alignItems="center">
                           <Donut
@@ -1401,7 +1320,7 @@ export default function ClinicReportsPage() {
                   </SurfaceCard>
 
                   <Grid container spacing={2}>
-                    <Grid item xs={12} md={6}>
+                    <Grid size={{ xs: 12, md: 6 }}>
                       <SurfaceCard title={t('Best & worst days', 'أفضل وأسوأ الأيام')} subtitle={t('Last 90 days', 'آخر ٩٠ يومًا')} icon={<TrendingUpIcon fontSize="small" />}>
                         <Stack spacing={1}>
                           {analytics.heat.days
@@ -1426,7 +1345,7 @@ export default function ClinicReportsPage() {
                         </Stack>
                       </SurfaceCard>
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid size={{ xs: 12, md: 6 }}>
                       <SurfaceCard title={t('Top patients', 'أكثر المرضى')} subtitle={t('By completed visits', 'حسب الزيارات المكتملة')} icon={<PeopleIcon fontSize="small" />}>
                         {!analytics.topPatients.length ? (
                           <Typography color="text.secondary" align="center" sx={{ py: 3 }}>{t('No completed visits yet.', 'لا توجد زيارات مكتملة بعد.')}</Typography>
@@ -1461,7 +1380,7 @@ export default function ClinicReportsPage() {
               {tab === 'money' && (
                 <Stack spacing={2}>
                   <Grid container spacing={2}>
-                    <Grid item xs={6} md={3}>
+                    <Grid size={{ xs: 6, md: 3 }}>
                       <KpiCard icon={<PaidIcon fontSize="small" />} label={t('Collected', 'محصّل')}
                         value={financeMoney(finance.collected, isArabic)} color="success"
                         trend={compare ? analytics.range.growth?.collected : undefined}
@@ -1469,7 +1388,7 @@ export default function ClinicReportsPage() {
                         onClick={() => openDrill(t('Collected payments', 'المدفوعات المحصّلة'),
                           scopedRows.filter((row) => receivedOf(row) > 0).map((row) => mapAppointment(row, { _note: money(receivedOf(row)) })))} />
                     </Grid>
-                    <Grid item xs={6} md={3}>
+                    <Grid size={{ xs: 6, md: 3 }}>
                       <KpiCard icon={<AttachMoneyIcon fontSize="small" />} label={t('Outstanding', 'متأخرات')}
                         value={financeMoney(finance.outstanding, isArabic)} color="warning"
                         hint={t('Attended visits with a balance', 'زيارات حضرت ولم تُسدد بالكامل')}
@@ -1477,12 +1396,12 @@ export default function ClinicReportsPage() {
                           scopedRows.filter((row) => (row._status === 'completed' || row.queueStatus === 'done') && balanceOf(row) > 0)
                             .map((row) => mapAppointment(row, { _balance: balanceOf(row) })))} />
                     </Grid>
-                    <Grid item xs={6} md={3}>
+                    <Grid size={{ xs: 6, md: 3 }}>
                       <KpiCard icon={<QueryStatsIcon fontSize="small" />} label={t('Average ticket', 'متوسط الفاتورة')}
                         value={financeMoney(finance.visits ? finance.booked / finance.visits : 0, isArabic)} color="info"
                         hint={t(`${finance.visits} priced visits`, `${finance.visits} زيارة مسعّرة`)} />
                     </Grid>
-                    <Grid item xs={6} md={3}>
+                    <Grid size={{ xs: 6, md: 3 }}>
                       <KpiCard icon={<CalendarTodayIcon fontSize="small" />} label={t('Visits', 'زيارات')}
                         value={formatNum(finance.visits)} color="primary"
                         trend={compare ? analytics.range.growth?.total : undefined} />
@@ -1490,7 +1409,7 @@ export default function ClinicReportsPage() {
                   </Grid>
 
                   <Grid container spacing={2}>
-                    <Grid item xs={12} md={8}>
+                    <Grid size={{ xs: 12, md: 8 }}>
                       <SurfaceCard
                         title={t('Collections trend', 'اتجاه التحصيل')}
                         subtitle={t('Selected window', 'الفترة المحددة')}
@@ -1523,7 +1442,7 @@ export default function ClinicReportsPage() {
                         </Stack>
                       </SurfaceCard>
                     </Grid>
-                    <Grid item xs={12} md={4}>
+                    <Grid size={{ xs: 12, md: 4 }}>
                       <SurfaceCard title={t('Outstanding ageing', 'أعمار المتأخرات')} icon={<EventBusyIcon fontSize="small" />} subtitle={t('Tap a bucket to chase it', 'اضغط الشريحة للمتابعة')}>
                         <Stack spacing={1.25}>
                           {[
@@ -1571,7 +1490,7 @@ export default function ClinicReportsPage() {
                   </Grid>
 
                   <Grid container spacing={2}>
-                    <Grid item xs={12} md={6}>
+                    <Grid size={{ xs: 12, md: 6 }}>
                       <SurfaceCard title={t('Top services', 'أعلى الخدمات')} subtitle={t('Selected window · by collected value', 'الفترة المحددة · حسب التحصيل')} icon={<AttachMoneyIcon fontSize="small" />}>
                         {!analytics.services.length ? (
                           <Typography color="text.secondary" align="center" sx={{ py: 3 }}>{t('No priced visits yet.', 'لا توجد زيارات مسعّرة بعد.')}</Typography>
@@ -1590,7 +1509,7 @@ export default function ClinicReportsPage() {
                         )}
                       </SurfaceCard>
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid size={{ xs: 12, md: 6 }}>
                       <SurfaceCard title={t('Never-sold extras', 'خدمات إضافية لا تُباع')} subtitle={t('In your price list, zero bookings', 'في قائمة أسعارك وبدون أي حجز')} icon={<WarningAmberIcon fontSize="small" />}>
                         {!extrasGap.length ? (
                           <Stack alignItems="center" spacing={1} sx={{ py: 3 }}>
@@ -1618,8 +1537,26 @@ export default function ClinicReportsPage() {
                     {!analytics.clinics.length ? (
                       <Typography color="text.secondary" align="center" sx={{ py: 3 }}>{t('No clinic data yet.', 'لا توجد بيانات عيادات بعد.')}</Typography>
                     ) : (
-                      <Box sx={{ overflowX: 'auto' }}>
-                        <Table size="small">
+                      <Box sx={{ overflowX: 'auto', mx: { xs: -1, sm: 0 } }}>
+                        <Table
+                          size="small"
+                          sx={{
+                            minWidth: 560,
+                            '& th': {
+                              fontSize: 11,
+                              fontWeight: 800,
+                              letterSpacing: 0.3,
+                              textTransform: 'uppercase',
+                              color: 'text.secondary',
+                              borderBottom: '1px solid',
+                              borderColor: 'divider',
+                              whiteSpace: 'nowrap',
+                              py: 1,
+                            },
+                            '& td': { borderBottom: '1px solid', borderColor: 'divider', py: 1.1, fontVariantNumeric: 'tabular-nums' },
+                            '& tr:last-of-type td': { borderBottom: 0 },
+                          }}
+                        >
                           <TableHead>
                             <TableRow>
                               <TableCell>{t('Clinic', 'العيادة')}</TableCell>
@@ -1635,12 +1572,20 @@ export default function ClinicReportsPage() {
                               <TableRow
                                 key={clinic.id || 'default'}
                                 hover
-                                sx={{ cursor: 'pointer' }}
+                                sx={{ cursor: 'pointer', '&:last-child td': { borderBottom: 0 } }}
                                 onClick={() => selectClinic(clinic.id)}
                               >
-                                <TableCell sx={{ fontWeight: 700 }}>{clinic.name || t('Main clinic', 'العيادة')}</TableCell>
+                                <TableCell sx={{ fontWeight: 700, fontSize: 13 }}>{clinic.name || t('Main clinic', 'العيادة')}</TableCell>
                                 <TableCell align="center">{formatNum(clinic.total)}</TableCell>
-                                <TableCell align="center">{clinic.rate}%</TableCell>
+                                <TableCell align="center">
+                                  <Chip
+                                    size="small"
+                                    label={`${clinic.rate}%`}
+                                    variant="outlined"
+                                    color={clinic.rate >= 75 ? 'success' : clinic.rate >= 50 ? 'warning' : 'error'}
+                                    sx={{ height: 20, fontWeight: 800, fontSize: 11 }}
+                                  />
+                                </TableCell>
                                 <TableCell align="center">{formatNum(clinic.missed)}</TableCell>
                                 <TableCell align="center">{money(clinic.total ? clinic.collected / clinic.total : 0)}</TableCell>
                                 <TableCell align="right" sx={{ fontWeight: 800 }}>{money(clinic.collected)}</TableCell>
@@ -1658,7 +1603,7 @@ export default function ClinicReportsPage() {
               {tab === 'growth' && (
                 <Stack spacing={2}>
                   <Grid container spacing={2}>
-                    <Grid item xs={12} md={4}>
+                    <Grid size={{ xs: 12, md: 4 }}>
                       <SurfaceCard title={t('New vs returning', 'جدد × عائدون')} subtitle={t('Patients in the selected window', 'مرضى الفترة المحددة')} icon={<PersonAddIcon fontSize="small" />}>
                         <Stack direction="row" spacing={2} alignItems="center">
                           <Donut
@@ -1682,7 +1627,7 @@ export default function ClinicReportsPage() {
                         </Stack>
                       </SurfaceCard>
                     </Grid>
-                    <Grid item xs={12} md={4}>
+                    <Grid size={{ xs: 12, md: 4 }}>
                       <SurfaceCard title={t('Retention', 'استرجاع المرضى')} subtitle={t(`No visit in ${analytics.retention.days} days`, `بدون زيارة منذ ${analytics.retention.days} يومًا`)} icon={<RepeatIcon fontSize="small" />}>
                         <Typography variant="h5" fontWeight={900}>{formatNum(analytics.retention.lostCount)}</Typography>
                         <Typography variant="caption" color="text.secondary">{t('patients overdue', 'مريض متأخر')}</Typography>
@@ -1701,7 +1646,7 @@ export default function ClinicReportsPage() {
                         </Stack>
                       </SurfaceCard>
                     </Grid>
-                    <Grid item xs={12} md={4}>
+                    <Grid size={{ xs: 12, md: 4 }}>
                       <SurfaceCard title={t('Missed revenue', 'إيراد معرّض للفقد')} subtitle={t('From no-shows and cancellations this month', 'من الغياب والإلغاء هذا الشهر')} icon={<EventBusyIcon fontSize="small" />}>
                         <Typography variant="h5" fontWeight={900}>{formatNum(analytics.month.missed)}</Typography>
                         <Typography variant="caption" color="text.secondary">{t('appointments lost', 'موعد ضائع')}</Typography>
@@ -1716,7 +1661,7 @@ export default function ClinicReportsPage() {
                   </Grid>
 
                   <Grid container spacing={2}>
-                    <Grid item xs={12} md={5}>
+                    <Grid size={{ xs: 12, md: 5 }}>
                       <SurfaceCard title={t('Booking sources', 'مصادر الحجز')} subtitle={t('Where appointments come from', 'من أين تأتي المواعيد')} icon={<QueryStatsIcon fontSize="small" />}>
                         {!analytics.range.sources.length ? (
                           <Typography color="text.secondary" align="center" sx={{ py: 3 }}>{t('No source data yet.', 'لا توجد بيانات مصادر بعد.')}</Typography>
@@ -1741,7 +1686,7 @@ export default function ClinicReportsPage() {
                         )}
                       </SurfaceCard>
                     </Grid>
-                    <Grid item xs={12} md={7}>
+                    <Grid size={{ xs: 12, md: 7 }}>
                       <SurfaceCard
                         title={t('Month over month', 'مقارنة الشهور')}
                         subtitle={bestMonth ? t(`Best month: ${bestMonth.label}`, `أفضل شهر: ${bestMonth.label}`) : undefined}
@@ -1843,7 +1788,7 @@ export default function ClinicReportsPage() {
 
                   <SurfaceCard title={t('Pricing settings', 'إعدادات التسعير')} subtitle={t('Used when a new booking is created.', 'تُستخدم عند إنشاء حجز جديد.')} icon={<AttachMoneyIcon fontSize="small" />}>
                     <Grid container spacing={2}>
-                      <Grid item xs={12} md={5}>
+                      <Grid size={{ xs: 12, md: 5 }}>
                         <TextField
                           fullWidth
                           label={t('Examination price (new)', 'سعر الكشف (جديد)')}
@@ -1853,7 +1798,7 @@ export default function ClinicReportsPage() {
                           InputProps={{ startAdornment: <Typography color="text.secondary" sx={{ mx: 1 }}>EGP</Typography> }}
                         />
                       </Grid>
-                      <Grid item xs={12} md={5}>
+                      <Grid size={{ xs: 12, md: 5 }}>
                         <TextField
                           fullWidth
                           label={t('Follow-up price', 'سعر إعادة الكشف')}
@@ -1863,7 +1808,7 @@ export default function ClinicReportsPage() {
                           InputProps={{ startAdornment: <Typography color="text.secondary" sx={{ mx: 1 }}>EGP</Typography> }}
                         />
                       </Grid>
-                      <Grid item xs={12} md={2} sx={{ display: 'flex', alignItems: 'stretch' }}>
+                      <Grid size={{ xs: 12, md: 2 }} sx={{ display: 'flex', alignItems: 'stretch' }}>
                         <Button fullWidth variant="contained" startIcon={<SaveIcon />} onClick={savePrices} sx={{ borderRadius: 2 }}>
                           {t('Save', 'حفظ')}
                         </Button>
@@ -1874,16 +1819,16 @@ export default function ClinicReportsPage() {
                   <SurfaceCard title={t('Extra services', 'الخدمات الإضافية')} subtitle={t('Services patients can add during booking.', 'خدمات يمكن للمريض إضافتها أثناء الحجز.')} icon={<AddIcon fontSize="small" />}>
                     <Paper variant="outlined" sx={{ p: 2, mb: 2, borderRadius: 3, bgcolor: 'background.default', borderStyle: 'dashed' }}>
                       <Grid container spacing={1.5} alignItems="center">
-                        <Grid item xs={12} md={4}>
+                        <Grid size={{ xs: 12, md: 4 }}>
                           <TextField label={t('Name (Arabic)', 'الاسم (عربي)')} value={newExtraNameAr} onChange={(event) => setNewExtraNameAr(event.target.value)} fullWidth size="small" />
                         </Grid>
-                        <Grid item xs={12} md={4}>
+                        <Grid size={{ xs: 12, md: 4 }}>
                           <TextField label={t('Name (English)', 'الاسم (إنجليزي)')} value={newExtraNameEn} onChange={(event) => setNewExtraNameEn(event.target.value)} fullWidth size="small" />
                         </Grid>
-                        <Grid item xs={6} md={2}>
+                        <Grid size={{ xs: 6, md: 2 }}>
                           <TextField label={t('Price', 'السعر')} type="number" value={newExtraPrice} onChange={(event) => setNewExtraPrice(event.target.value)} fullWidth size="small" />
                         </Grid>
-                        <Grid item xs={6} md={2}>
+                        <Grid size={{ xs: 6, md: 2 }}>
                           <Button startIcon={<AddIcon />} variant="contained" onClick={addExtra} fullWidth disableElevation>{t('Add', 'إضافة')}</Button>
                         </Grid>
                       </Grid>
@@ -1896,16 +1841,16 @@ export default function ClinicReportsPage() {
                         {extras.map((extra) => (
                           <Paper key={extra.id} variant="outlined" sx={{ p: 1.5, borderRadius: 2.5 }}>
                             <Grid container spacing={1.5} alignItems="center">
-                              <Grid item xs={12} sm={4}>
+                              <Grid size={{ xs: 12, sm: 4 }}>
                                 <TextField size="small" label={t('Name (Arabic)', 'الاسم (عربي)')} value={extra.name_ar} onChange={(event) => updateExtra(extra.id, { name_ar: event.target.value })} fullWidth variant="standard" />
                               </Grid>
-                              <Grid item xs={12} sm={4}>
+                              <Grid size={{ xs: 12, sm: 4 }}>
                                 <TextField size="small" label={t('Name (English)', 'الاسم (إنجليزي)')} value={extra.name_en} onChange={(event) => updateExtra(extra.id, { name_en: event.target.value })} fullWidth variant="standard" />
                               </Grid>
-                              <Grid item xs={6} sm={2}>
+                              <Grid size={{ xs: 6, sm: 2 }}>
                                 <TextField size="small" type="number" label={t('Price', 'السعر')} value={extra.price} onChange={(event) => updateExtra(extra.id, { price: Number(event.target.value) })} fullWidth variant="standard" />
                               </Grid>
-                              <Grid item xs={6} sm={2}>
+                              <Grid size={{ xs: 6, sm: 2 }}>
                                 <Stack direction="row" alignItems="center" justifyContent="flex-end" spacing={0.5}>
                                   <Switch size="small" checked={extra.active !== false} onChange={(event) => updateExtra(extra.id, { active: event.target.checked })} />
                                   <IconButton size="small" color="error" onClick={() => deleteExtra(extra.id)}>

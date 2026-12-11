@@ -1,6 +1,7 @@
 // /pages/prescription/new.js
 'use client';
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import {
@@ -65,15 +66,22 @@ import { addDoc, updateDoc } from '@/lib/offlineFirestore';
 import AppLayout from '@/components/AppLayout';
 import Protected from '@/components/Protected';
 import { useAuth } from '@/providers/AuthProvider';
-import DentalCasePanel from '@/components/dental/DentalCasePanel';
-import DentalNoteTemplates from '@/components/dental/DentalNoteTemplates';
-import DentalRxPresets from '@/components/dental/DentalRxPresets';
 import StepFlow from '@/components/ui/StepFlow';
 import ClinicalNoteFields from '@/components/clinical/ClinicalNoteFields';
 import { allTeeth, FINDINGS, isDentistProfile, toothStates } from '@/lib/dental';
 import { useDentalRecords } from '@/lib/dentalRecords';
-import { EgyptianDrugHelperStrip, EgyptianDrugAlternativesDialog } from '@/components/ai/EgyptianDrugHelper';
-import ClinicalCalculatorsDialog from '@/components/ai/ClinicalCalculatorsDialog';
+import { EgyptianDrugHelperStrip } from '@/components/ai/EgyptianDrugHelper';
+
+// Dental/AI panels are only needed once a dentist opens the relevant step;
+// loading them on demand cuts the initial prescription bundle substantially.
+const DentalCasePanel = dynamic(() => import('@/components/dental/DentalCasePanel'), { ssr: false });
+const DentalNoteTemplates = dynamic(() => import('@/components/dental/DentalNoteTemplates'), { ssr: false });
+const DentalRxPresets = dynamic(() => import('@/components/dental/DentalRxPresets'), { ssr: false });
+const ClinicalCalculatorsDialog = dynamic(() => import('@/components/ai/ClinicalCalculatorsDialog'), { ssr: false });
+const EgyptianDrugAlternativesDialog = dynamic(
+  () => import('@/components/ai/EgyptianDrugHelper').then((m) => m.EgyptianDrugAlternativesDialog),
+  { ssr: false }
+);
 import { checkMedicationSafetyWeb } from '@/lib/proactiveAI';
 import { fetchPatientLabHistory, findLatestCreatinine } from '@/lib/labTrends';
 

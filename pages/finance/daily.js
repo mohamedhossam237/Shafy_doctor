@@ -1,4 +1,5 @@
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
@@ -6,10 +7,8 @@ import {
   Paper, Select, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
   TableRow, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
-import { useTheme } from '@mui/material/styles';
 import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import * as firestore from 'firebase/firestore';
 import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/providers/AuthProvider';
@@ -19,6 +18,12 @@ import {
   financeDay, financeMoney, financeOperations,
   FINANCE_ENTRY_TYPES, FINANCE_PERIODS, FINANCE_SECTIONS, loadFinanceData,
 } from '@/mobile_app/src/lib/financeReport';
+
+// Charts are the heaviest dependency on this page; load them on demand.
+const FinanceTrendChart = dynamic(() => import('@/components/finance/FinanceTrendChart'), {
+  ssr: false,
+  loading: () => <Box sx={{ height: { xs: 235, sm: 300 }, mt: 2 }} />,
+});
 
 const collectionColor = '#0f9c87';
 const expenseColor = '#e18361';
@@ -150,7 +155,6 @@ function paymentReviewDetail(entry, copy) {
 
 export default function DailyFinancePage() {
   const { query } = useRouter();
-  const theme = useTheme();
   const { user } = useAuth();
   const uid = user?.uid;
   const arabic = query.lang ? String(query.lang).toLowerCase().startsWith('ar')
@@ -168,19 +172,25 @@ export default function DailyFinancePage() {
   const [kind, setKind] = React.useState('all');
   const [limit, setLimit] = React.useState(pageSize);
   const [reload, setReload] = React.useState(0);
+  // Rolling data window: two years covers the 365-day view + its previous
+  // period. A custom range older than the window switches to full history.
+  const [windowDays, setWindowDays] = React.useState(730);
   const [state, setState] = React.useState(null);
 
   React.useEffect(() => {
     if (!uid) return;
     let active = true;
-    loadFinanceData(db, uid, firestore).then(
-      (result) => { if (active) setState({ uid, reload, ...result }); },
-      () => { if (active) setState({ uid, reload, error: true }); },
+    loadFinanceData(db, uid, firestore, {
+      serverFirst: reload > 0,
+      lookbackDays: windowDays,
+    }).then(
+      (result) => { if (active) setState({ uid, reload, windowDays, ...result }); },
+      () => { if (active) setState({ uid, reload, windowDays, error: true }); },
     );
     return () => { active = false; };
-  }, [uid, reload]);
+  }, [uid, reload, windowDays]);
 
-  const current = state?.uid === uid && state?.reload === reload ? state : null;
+  const current = state?.uid === uid && state?.reload === reload && state?.windowDays === windowDays ? state : null;
   const expensesAvailable = current?.expensesAvailable;
   const clinics = React.useMemo(() => current?.data ? clinicOptions(current.data, arabic) : [], [current, arabic]);
   const clinicLabels = React.useMemo(() => new Map(clinics.map(({ id, label }) => [id, label])), [clinics]);
@@ -207,13 +217,22 @@ export default function DailyFinancePage() {
       setCustomOpen(false);
       setPeriod({ days: value });
       setLimit(pageSize);
+      // Presets never need more than two years (period + previous period).
+      setWindowDays(730);
     }
   };
   const applyDates = (event) => {
     event.preventDefault();
     const range = financeCustomRange(from, through);
     setInvalidDates(!range);
-    if (range) { setPeriod(range); setLimit(pageSize); }
+    if (!range) return;
+    // The report also compares with the preceding period, so the needed
+    // history is roughly twice the selected span.
+    const earliest = new Date(`${range.through}T00:00:00Z`).getTime() - range.days * 2 * 86400000;
+    const neededDays = Math.ceil((Date.now() - earliest) / 86400000) + 2;
+    setWindowDays(neededDays > 730 ? 0 : 730);
+    setPeriod(range);
+    setLimit(pageSize);
   };
 
   return (
@@ -226,6 +245,13 @@ export default function DailyFinancePage() {
                 <Box>
                   <Typography component="h1" variant="h4" fontWeight={900}>{copy.title}</Typography>
                   <Typography sx={{ color: '#cbd9e8', mt: 0.75 }}>{copy.subtitle}</Typography>
+                  {current?.windowStart && (
+                    <Typography variant="caption" sx={{ color: '#9fb8d0', display: 'block', mt: 0.5 }}>
+                      {arabic
+                        ? `يتم تحميل سجلات آخر سنتين (منذ ${current.windowStart}) — اختر فترة مخصّصة أقدم لتحميل ما قبل ذلك.`
+                        : `Showing the last two years (since ${current.windowStart}). Pick an older custom range to load earlier records.`}
+                    </Typography>
+                  )}
                 </Box>
                 <Stack direction="row" gap={1} flexWrap="wrap">
                   <Button variant="outlined" onClick={refresh} disabled={!current} sx={{
@@ -318,23 +344,14 @@ export default function DailyFinancePage() {
                 <Typography component="h2" variant="h6" fontWeight={800}>{copy.trend}</Typography>
                 <Typography variant="body2" color="text.secondary" mt={0.5}>{copy.coverage}</Typography>
                 {report.hasRecords && (
-                  <Box dir="ltr" sx={{ height: { xs: 235, sm: 300 }, mt: 2 }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={chartData} margin={{ left: 0, right: 12, top: 10, bottom: 0 }}>
-                        <CartesianGrid stroke={theme.palette.divider} vertical={false} />
-                        <XAxis dataKey="label" minTickGap={18} tickLine={false} axisLine={false} fontSize={12} />
-                        <YAxis width={48} tickLine={false} axisLine={false} fontSize={12} tickFormatter={(value) => compact.format(value / 100)} />
-                        <Tooltip formatter={(value) => financeMoney(value, arabic)}
-                          labelFormatter={(label, payload) => {
-                            const row = payload?.[0]?.payload;
-                            return row && row.endDate !== row.date ? label + ' – ' + financeDay(row.endDate, arabic) : label;
-                          }} />
-                        <Legend />
-                        <Bar name={copy.collected} dataKey="collected" fill={collectionColor} radius={[4, 4, 0, 0]} maxBarSize={38} />
-                        {expensesAvailable && <Bar name={copy.spent} dataKey="spent" fill={expenseColor} radius={[4, 4, 0, 0]} maxBarSize={38} />}
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </Box>
+                  <FinanceTrendChart
+                    data={chartData}
+                    arabic={arabic}
+                    copy={copy}
+                    expensesAvailable={expensesAvailable}
+                    collectionColor={collectionColor}
+                    expenseColor={expenseColor}
+                  />
                 )}
               </Paper>
               {selectedClinic === null && <ReportTable title={copy.branches}

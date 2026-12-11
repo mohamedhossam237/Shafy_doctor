@@ -4,7 +4,7 @@ import * as React from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { Box, Badge } from '@mui/material';
+import { Box, Badge, useMediaQuery } from '@mui/material';
 import { ThemeProvider } from '@mui/material/styles';
 
 import SpaceDashboardRoundedIcon from '@mui/icons-material/SpaceDashboardRounded';
@@ -20,19 +20,16 @@ import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded';
 import NotificationsNoneRoundedIcon from '@mui/icons-material/NotificationsNoneRounded';
 import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import AddCircleRoundedIcon from '@mui/icons-material/AddCircleRounded';
-import VerifiedRoundedIcon from '@mui/icons-material/VerifiedRounded';
 import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import ArrowBackIosNewRoundedIcon from '@mui/icons-material/ArrowBackIosNewRounded';
 import DentalToothIcon from '@/components/DentalToothIcon';
+import WorkspaceSidebar from '@/components/WorkspaceSidebar';
 import DoctorRouteGuard from '@/components/DoctorRouteGuard';
 import { useUnreadCounts } from '@/hooks/useUnreadCounts';
 import { useAuth } from '@/providers/AuthProvider';
-import { db } from '@/lib/firebase';
-import { doc, getDoc } from 'firebase/firestore';
 import globalCache from '@/lib/cache';
+import { peekDoctorProfile, loadDoctorProfile } from '@/lib/doctorProfile';
 import theme, { dentalTheme } from '@/theme';
 
 function isActivePath(pathname, href) {
@@ -41,6 +38,10 @@ function isActivePath(pathname, href) {
   if (pathname === href) return true;
   return pathname.startsWith(href + '/');
 }
+
+// Labs & Tests is temporarily hidden from the doctor sidebar. Flip this to
+// true to bring the entry back without touching the route itself.
+const SHOW_LABS_IN_SIDEBAR = false;
 
 const ROUTE_META = [
   {
@@ -87,6 +88,8 @@ const ROUTE_META = [
     match: (p) => p.startsWith('/patient-reports'),
     ar: { title: 'التقارير الطبية والوصفات', subtitle: 'إنشاء ومراجعة التقارير السريرية والروشتات' },
     en: { title: 'Medical Reports & Prescriptions', subtitle: 'Create and review clinical reports and prescriptions' },
+    dentalAr: { title: 'تقارير الأسنان والوصفات', subtitle: 'إنشاء ومراجعة تقارير الأسنان والروشتات' },
+    dentalEn: { title: 'Dental Reports & Prescriptions', subtitle: 'Create and review dental reports and prescriptions' },
   },
   {
     match: (p) => p.startsWith('/ask-shafy'),
@@ -154,7 +157,25 @@ export default function AppLayout({
   const pathname = (router?.asPath || '/').split('?')[0] || '/';
   const liveUnread = useUnreadCounts();
   const [mobileOpen, setMobileOpen] = React.useState(false);
-  const [cachedProfile, setDoctorProfile] = React.useState(() => globalCache.doctorProfile || null);
+  const [sidebarCompact, setSidebarCompact] = React.useState(false);
+  const mobileLayout = useMediaQuery('(max-width: 1024px)', { noSsr: true });
+  const drawerOpen = mobileLayout && mobileOpen;
+  const compact = !mobileLayout && sidebarCompact;
+
+  React.useEffect(() => {
+    try { setSidebarCompact(window.localStorage.getItem('shafy-doctor-sidebar') === 'compact'); } catch {}
+  }, []);
+
+  React.useEffect(() => {
+    if (!mobileLayout) setMobileOpen(false);
+  }, [mobileLayout]);
+
+  const toggleSidebar = () => {
+    const next = !sidebarCompact;
+    setSidebarCompact(next);
+    try { window.localStorage.setItem('shafy-doctor-sidebar', next ? 'compact' : 'expanded'); } catch {}
+  };
+  const [cachedProfile, setDoctorProfile] = React.useState(() => peekDoctorProfile(user?.uid) || globalCache.doctorProfile || null);
   const doctorProfile = cachedProfile?._uid === user?.uid ? cachedProfile : profile;
 
   const isArabic = React.useMemo(() => {
@@ -173,26 +194,19 @@ export default function AppLayout({
     };
   }, [router.events]);
 
-  // Load & cache doctor profile for sidebar pill
+  // Load & cache doctor profile for sidebar pill (shared with AuthProvider,
+  // the route guard and the dashboard: one read per session).
   React.useEffect(() => {
     if (!user?.uid) return;
-    if (globalCache.doctorProfile && globalCache.doctorProfile._uid === user.uid) {
-      setDoctorProfile(globalCache.doctorProfile);
+    const cached = peekDoctorProfile(user.uid);
+    if (cached) {
+      setDoctorProfile(cached);
       return;
     }
     let cancelled = false;
-    (async () => {
-      try {
-        const snap = await getDoc(doc(db, 'doctors', user.uid));
-        if (!cancelled && snap.exists()) {
-          const data = { _uid: user.uid, ...snap.data() };
-          globalCache.doctorProfile = data;
-          setDoctorProfile(data);
-        }
-      } catch (e) {
-        console.warn('Sidebar profile load skipped:', e?.message);
-      }
-    })();
+    loadDoctorProfile(user.uid).then((data) => {
+      if (!cancelled && data) setDoctorProfile(data);
+    });
     return () => { cancelled = true; };
   }, [user?.uid]);
 
@@ -203,6 +217,21 @@ export default function AppLayout({
     },
     [isArabic]
   );
+
+  // Warm the most-used routes while the browser is idle so tab switches are
+  // instant even on slow connections.
+  React.useEffect(() => {
+    if (!user?.uid) return undefined;
+    const routes = ['/', '/appointments', isDentist ? '/dental/cases' : '/patients', '/patient-reports'];
+    const warm = () => routes.forEach((href) => {
+      const prefetch = router.prefetch?.(withLang(href));
+      if (prefetch?.catch) prefetch.catch(() => {});
+    });
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1200));
+    const cancel = window.cancelIdleCallback || clearTimeout;
+    const id = idle(warm, { timeout: 2500 });
+    return () => { try { cancel(id); } catch {} };
+  }, [user?.uid, isDentist, router, withLang]);
 
   const safeNavigate = async (pname, queryObj, opts) => {
     const qs = new URLSearchParams(
@@ -246,8 +275,8 @@ export default function AppLayout({
         ? { title: 'بوابة الطبيب شافي', subtitle: 'إدارة العيادة والمرضى بكفاءة عالية' }
         : { title: 'Shafy Doctor Portal', subtitle: 'Intelligent clinic & patient management' };
     }
-    return isArabic ? found.ar : found.en;
-  }, [pathname, isArabic]);
+    return isArabic ? (isDentist && found.dentalAr || found.ar) : (isDentist && found.dentalEn || found.en);
+  }, [pathname, isArabic, isDentist]);
 
   const resolvedTitle = title || matchedMeta.title;
   const resolvedSubtitle = subtitle ?? matchedMeta.subtitle;
@@ -306,357 +335,52 @@ export default function AppLayout({
     return (raw[0] || (isArabic ? 'د' : 'D')).toUpperCase();
   }, [doctorProfile, user, isArabic]);
 
-  const primaryMenu = [
-      { label: isArabic ? 'لوحة القيادة الإكلينيكية' : 'Clinical Dashboard', href: '/', icon: SpaceDashboardRoundedIcon },
-      { label: isArabic ? 'المواعيد والحجوزات' : 'Appointments', href: '/appointments', icon: CalendarMonthRoundedIcon },
-      patientNav,
-      { label: isArabic ? 'التقارير الطبية' : 'Medical Reports', href: '/patient-reports', icon: DescriptionRoundedIcon },
-      { label: isArabic ? 'المساعد الذكي شافي AI' : 'Ask Shafy AI', href: '/ask-shafy', icon: AutoAwesomeRoundedIcon, featured: true },
+  const careMenu = [
+    { label: isArabic ? 'الرئيسية' : 'Dashboard', href: '/', icon: SpaceDashboardRoundedIcon },
+    { label: isArabic ? 'المواعيد' : 'Appointments', href: '/appointments', icon: CalendarMonthRoundedIcon },
+    patientNav,
+    { label: isArabic ? (isDentist ? 'تقارير الأسنان' : 'التقارير الطبية') : (isDentist ? 'Dental Reports' : 'Medical Reports'), href: '/patient-reports', icon: DescriptionRoundedIcon },
+    ...(isDentist ? [{ label: isArabic ? 'الإجراءات والأسعار' : 'Procedures & Pricing', href: '/dental/procedures', icon: DentalToothIcon }] : []),
+    // Labs & Tests is temporarily hidden from the doctor sidebar. Keep the
+    // route and its metadata intact so it can be re-enabled with one flag.
+    ...(SHOW_LABS_IN_SIDEBAR ? [{ label: isArabic ? 'المختبرات والفحوصات' : 'Labs & Tests', href: '/labs', icon: BiotechRoundedIcon }] : []),
   ];
-
-  const secondaryMenu = React.useMemo(
-    () => [
-      { label: isArabic ? 'إحصائيات وتقارير العيادة' : 'Clinic Analytics', href: '/clinic-reports', icon: BarChartRoundedIcon },
-      { label: isArabic ? 'التقارير المالية' : 'Financial Reports', href: '/finance/daily', icon: AccountBalanceWalletRoundedIcon },
-      { label: isArabic ? 'المختبرات والفحوصات' : 'Labs & Tests', href: '/labs', icon: BiotechRoundedIcon },
-      { label: isArabic ? 'التسويق والمقالات' : 'Marketing & Blog', href: '/marketing', icon: CampaignRoundedIcon },
-      ...(isDentist ? [{ label: isArabic ? 'الإجراءات والأسعار' : 'Procedures & Pricing', href: '/dental/procedures', icon: DentalToothIcon }] : []),
-      { label: isArabic ? 'المزيد والإعدادات' : 'More & Settings', href: '/more', icon: GridViewRoundedIcon },
-    ],
-    [isArabic, isDentist]
-  );
-
-  const renderNavItem = (item) => {
-    const active = isNavActive(item.href);
-    const Icon = item.icon;
-    return (
-      <li key={item.href} style={{ marginBottom: '4px' }}>
-        <Link
-          href={withLang(item.href)}
-          aria-current={active ? 'page' : undefined}
-          onClick={() => setMobileOpen(false)}
-          className={`sidebar-nav-link ${active ? 'active' : ''} ${item.featured ? 'ai-featured' : ''}`}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '11px', minWidth: 0 }}>
-            <Icon
-              sx={{
-                fontSize: 20,
-                color: active ? 'var(--brand-700)' : item.featured ? 'var(--brand-600)' : '#64748b',
-                flexShrink: 0,
-              }}
-            />
-            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {item.label}
-            </span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-            {item.featured && !active && (
-              <span
-                style={{
-                  fontSize: '0.64rem',
-                  fontWeight: 900,
-                  padding: '2px 7px',
-                  borderRadius: '999px',
-                  background: 'linear-gradient(135deg, var(--brand-600), var(--indigo-600))',
-                  color: '#ffffff',
-                  letterSpacing: '0.02em',
-                }}
-              >
-                AI
-              </span>
-            )}
-            {typeof item.badge === 'number' && item.badge > 0 && (
-              <span
-                style={{
-                  fontSize: '0.68rem',
-                  fontWeight: 900,
-                  minWidth: '20px',
-                  height: '20px',
-                  padding: '0 6px',
-                  borderRadius: '999px',
-                  background: '#ef4444',
-                  color: '#ffffff',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                {item.badge > 99 ? '99+' : item.badge}
-              </span>
-            )}
-            {active && (
-              <div
-                style={{
-                  width: '7px',
-                  height: '7px',
-                  borderRadius: '50%',
-                  background: 'linear-gradient(135deg, var(--brand-600), var(--sky-500))',
-                  boxShadow: '0 0 0 3px rgba(var(--brand-rgb), 0.2)',
-                }}
-              />
-            )}
-          </div>
-        </Link>
-      </li>
-    );
-  };
+  const clinicMenu = [
+    { label: isArabic ? 'إحصائيات العيادة' : 'Clinic Analytics', href: '/clinic-reports', icon: BarChartRoundedIcon },
+    { label: isArabic ? 'التقارير المالية' : 'Financial Reports', href: '/finance/daily', icon: AccountBalanceWalletRoundedIcon },
+    { label: isArabic ? 'التسويق والمقالات' : 'Marketing & Blog', href: '/marketing', icon: CampaignRoundedIcon },
+    { label: isArabic ? 'المزيد والإعدادات' : 'More & Settings', href: '/more', icon: GridViewRoundedIcon },
+  ];
 
   const LayoutContent = (
     <Box
       dir={isArabic ? 'rtl' : 'ltr'}
-      className={`shafy-shell shafy-canvas${isDentist ? ' shafy-dental' : ''}`}
+      className={`shafy-shell shafy-canvas${compact ? ' shafy-sidebar-compact' : ''}${isDentist ? ' shafy-dental' : ''}`}
       sx={{ textAlign: isArabic ? 'right' : 'left' }}
     >
       <Head>
         <title>{`${resolvedTitle} | ${brandName}`}</title>
       </Head>
 
-      {/* Mobile Drawer Backdrop */}
-      <div
-        className={`mobile-backdrop ${mobileOpen ? 'show' : ''}`}
-        onClick={() => setMobileOpen(false)}
+      {drawerOpen && <div className="mobile-backdrop show" aria-hidden="true" onClick={() => setMobileOpen(false)} />}
+      <WorkspaceSidebar
+        isArabic={isArabic}
+        brandName={brandName}
+        logoSrc={logoSrc}
+        doctorName={doctorDisplayName}
+        clinicName={clinicSubtitle}
+        avatarUrl={doctorAvatarUrl}
+        doctorInitial={doctorInitial}
+        care={careMenu}
+        clinic={clinicMenu}
+        withLang={withLang}
+        isActive={isNavActive}
+        compact={compact}
+        mobileOpen={drawerOpen}
+        onToggleCompact={toggleSidebar}
+        onClose={() => setMobileOpen(false)}
+        onLogout={doLogout}
       />
-
-      {/* Persistent Desktop Sidebar / Mobile Slide-over Drawer */}
-      <aside className={`sidebar-desktop ${mobileOpen ? 'mobile-open' : ''}`}>
-        {/* Brand Header */}
-        <div style={{ padding: '18px 18px 16px', borderBottom: '1px solid rgba(226, 232, 240, 0.75)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-            <Link
-              href={withLang('/')}
-              onClick={() => setMobileOpen(false)}
-              style={{ display: 'flex', alignItems: 'center', gap: '12px', overflow: 'hidden', textDecoration: 'none' }}
-            >
-              <div
-                style={{
-                  width: '46px',
-                  height: '46px',
-                  borderRadius: '14px',
-                  background: '#ffffff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  boxShadow: '0 6px 18px -4px rgba(var(--brand-rgb), 0.28)',
-                  overflow: 'hidden',
-                  border: '1.5px solid var(--brand-200)',
-                  flexShrink: 0,
-                }}
-              >
-                <img
-                  src={logoSrc || '/logo.png'}
-                  alt={brandName}
-                  style={{ width: '100%', height: '100%', objectFit: 'contain', padding: '4px' }}
-                />
-              </div>
-              <div style={{ overflow: 'hidden' }}>
-                <div
-                  style={{
-                    fontSize: '1.06rem',
-                    fontWeight: 900,
-                    color: '#0f172a',
-                    lineHeight: 1.2,
-                    whiteSpace: 'nowrap',
-                    textOverflow: 'ellipsis',
-                    overflow: 'hidden',
-                  }}
-                >
-                  {brandName}
-                </div>
-                <span
-                  style={{
-                    fontSize: '0.72rem',
-                    fontWeight: 800,
-                    background: 'linear-gradient(135deg, var(--brand-600), var(--sky-500))',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                  }}
-                >
-                  {isArabic ? 'البوابة الإكلينيكية الذكية' : 'Smart Clinical Portal'}
-                </span>
-              </div>
-            </Link>
-
-            <button
-              type="button"
-              className="mobile-menu-close-btn"
-              onClick={() => setMobileOpen(false)}
-              aria-label={isArabic ? 'إغلاق القائمة' : 'Close menu'}
-            >
-              <CloseRoundedIcon sx={{ fontSize: 20 }} />
-            </button>
-          </div>
-        </div>
-
-        {/* Doctor Profile Pill in Sidebar */}
-        <div style={{ padding: '14px 16px', borderBottom: '1px solid rgba(226, 232, 240, 0.7)' }}>
-          <Link
-            href={withLang('/profile')}
-            onClick={() => setMobileOpen(false)}
-            style={{
-              padding: '12px',
-              borderRadius: '16px',
-              background: 'linear-gradient(135deg, var(--brand-50) 0%, #f8fbff 100%)',
-              border: '1px solid var(--brand-200)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px',
-              textDecoration: 'none',
-              boxShadow: '0 4px 14px -6px rgba(var(--brand-rgb), 0.2)',
-              transition: 'transform 0.2s ease',
-            }}
-          >
-            <div
-              style={{
-                width: '44px',
-                height: '44px',
-                borderRadius: '13px',
-                background: 'linear-gradient(135deg, var(--brand-600) 0%, var(--brand-700) 60%, var(--indigo-600) 100%)',
-                color: '#ffffff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontWeight: 900,
-                fontSize: '1.05rem',
-                flexShrink: 0,
-                overflow: 'hidden',
-                border: '2px solid var(--brand-300)',
-                boxShadow: '0 4px 12px rgba(37, 99, 235, 0.3)',
-              }}
-            >
-              {doctorAvatarUrl ? (
-                <img
-                  src={doctorAvatarUrl}
-                  alt={doctorDisplayName}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                />
-              ) : (
-                <span>{doctorInitial}</span>
-              )}
-            </div>
-            <div style={{ overflow: 'hidden', flex: 1 }}>
-              <div
-                style={{
-                  fontSize: '0.86rem',
-                  fontWeight: 900,
-                  color: '#0f172a',
-                  whiteSpace: 'nowrap',
-                  textOverflow: 'ellipsis',
-                  overflow: 'hidden',
-                }}
-              >
-                {doctorDisplayName}
-              </div>
-              <div
-                style={{
-                  fontSize: '0.72rem',
-                  color: 'var(--brand-600)',
-                  fontWeight: 700,
-                  whiteSpace: 'nowrap',
-                  textOverflow: 'ellipsis',
-                  overflow: 'hidden',
-                }}
-              >
-                {clinicSubtitle}
-              </div>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  fontSize: '0.66rem',
-                  color: '#059669',
-                  fontWeight: 800,
-                  marginTop: '2px',
-                }}
-              >
-                <VerifiedRoundedIcon sx={{ fontSize: 13 }} />
-                <span>{isArabic ? 'طبيب معتمد بشافي' : 'Verified Shafy Doctor'}</span>
-              </div>
-              {isDentist && (
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    fontSize: '0.66rem',
-                    color: 'var(--brand-700)',
-                    fontWeight: 800,
-                    marginTop: '2px',
-                  }}
-                >
-                  <DentalToothIcon sx={{ fontSize: 13 }} />
-                  <span>{isArabic ? 'طبيب أسنان' : 'Dentist'}</span>
-                </div>
-              )}
-            </div>
-          </Link>
-        </div>
-
-        {/* Navigation Links */}
-        <nav style={{ flex: 1, padding: '12px 12px 16px', overflowY: 'auto' }}>
-          <div
-            style={{
-              fontSize: '0.68rem',
-              fontWeight: 800,
-              color: '#94a3b8',
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
-              padding: '4px 12px 8px',
-            }}
-          >
-            {isArabic ? 'الإدارة الإكلينيكية' : 'Clinical Core'}
-          </div>
-          <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 14px 0' }}>
-            {primaryMenu.map(renderNavItem)}
-          </ul>
-
-          <div
-            style={{
-              fontSize: '0.68rem',
-              fontWeight: 800,
-              color: '#94a3b8',
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
-              padding: '4px 12px 8px',
-              borderTop: '1px solid rgba(226, 232, 240, 0.7)',
-              paddingTop: '12px',
-            }}
-          >
-            {isArabic ? 'العيادة والأدوات' : 'Clinic & Tools'}
-          </div>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-            {secondaryMenu.map(renderNavItem)}
-          </ul>
-        </nav>
-
-        {/* Sidebar Footer: Logout */}
-        <div style={{ padding: '12px 16px 16px', borderTop: '1px solid rgba(226, 232, 240, 0.75)' }}>
-          <button
-            type="button"
-            onClick={doLogout}
-            style={{
-              width: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-              padding: '10px 14px',
-              borderRadius: '13px',
-              border: '1px solid #fecaca',
-              background: '#fef2f2',
-              color: '#b91c1c',
-              fontWeight: 800,
-              fontSize: '0.86rem',
-              cursor: 'pointer',
-              fontFamily: 'inherit',
-              transition: 'all 0.2s ease',
-            }}
-          >
-            <LogoutRoundedIcon sx={{ fontSize: 18 }} />
-            <span>{isArabic ? 'تسجيل الخروج' : 'Sign Out'}</span>
-          </button>
-        </div>
-      </aside>
 
       {/* Main Content Wrapper */}
       <div className="main-content-wrapper">
@@ -668,6 +392,9 @@ export default function AppLayout({
                 type="button"
                 className="mobile-menu-btn"
                 onClick={() => setMobileOpen(true)}
+                aria-controls="workspace-sidebar"
+                aria-expanded={drawerOpen}
+                aria-haspopup="dialog"
                 aria-label={isArabic ? 'القائمة الرئيسية' : 'Open menu'}
               >
                 <MenuRoundedIcon sx={{ fontSize: 22 }} />
@@ -864,6 +591,9 @@ export default function AppLayout({
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
+              aria-controls="workspace-sidebar"
+              aria-expanded={drawerOpen}
+              aria-haspopup="dialog"
               className="mobile-nav-item"
             >
               <MenuRoundedIcon sx={{ fontSize: 21 }} />

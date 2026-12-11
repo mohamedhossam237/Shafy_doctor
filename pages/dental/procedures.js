@@ -3,12 +3,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
   Alert, Box, Button, CircularProgress, Container, FormControlLabel,
-  Paper, Stack, Switch, TextField, Typography,
+  Stack, Switch, TextField,
 } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import AppLayout from '@/components/AppLayout';
+import SectionCard, { EmptyState } from '@/components/ui/SectionCard';
 import { DEFAULT_PROCEDURES, doctorProcedures } from '@/lib/dental';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/providers/AuthProvider';
@@ -128,27 +129,33 @@ export default function DentalProceduresPage() {
         {isDentist && !loading && rows && (
           <Box component="form" onSubmit={saveProcedures}>
             <Stack gap={2}>
-              <Paper variant="outlined" sx={{ p: 2 }}>
-                <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'center' }} justifyContent="space-between" gap={1}>
-                  <Typography variant="body2" color="text.secondary">
-                    {t('Set prices in EGP and turn off procedures you don’t offer.', 'حدّد الأسعار بالجنيه المصري وأوقف الإجراءات التي لا تقدّمها.')}
-                  </Typography>
+              <SectionCard
+                dense
+                title={t('Procedure catalog', 'كتالوج الإجراءات')}
+                subtitle={t('Set prices in EGP and choose which procedures are available for booking.', 'حدّد الأسعار بالجنيه المصري واختر الإجراءات المتاحة للحجز.')}
+                actions={(
                   <Button type="submit" variant="contained" startIcon={<SaveRoundedIcon />} loading={saving}>
                     {t('Save procedures', 'حفظ الإجراءات')}
                   </Button>
-                </Stack>
+                )}
+              >
                 {status && (
-                  <Alert severity={status} sx={{ mt: 2 }}>
+                  <Alert severity={status}>
                     {status === 'success'
                       ? t('Procedure catalog saved.', 'تم حفظ قائمة الإجراءات.')
                       : t('Could not save the procedure catalog. Try again.', 'تعذّر حفظ قائمة الإجراءات. حاول مرة أخرى.')}
                   </Alert>
                 )}
-              </Paper>
+                {!rows.some((row) => row.active) && (
+                  <EmptyState
+                    title={t('No procedures available for booking', 'لا توجد إجراءات متاحة للحجز')}
+                    description={t('Enable a procedure below or add one to make it available for booking.', 'فعّل إجراء من القائمة أو أضف إجراء جديد علشان يظهر في الحجز.')}
+                  />
+                )}
+              </SectionCard>
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }, gap: 1.5 }}>
                 {rows.map((row) => (
-                  <Paper key={row.key} variant="outlined" sx={{ p: 2, bgcolor: row.active ? 'background.paper' : 'grey.50' }}>
-                    <Stack gap={1.5}>
+                  <SectionCard dense key={row.key} sx={{ bgcolor: row.active ? 'background.paper' : 'grey.50' }}>
                       <TextField
                         label={t('Procedure name', 'اسم الإجراء')}
                         value={row.label}
@@ -180,8 +187,7 @@ export default function DentalProceduresPage() {
                         control={<Switch checked={row.active} disabled={saving} onChange={(_, checked) => changeRow(row.key, { active: checked })} />}
                         label={t('Available for booking', 'متاح للحجز')}
                       />
-                    </Stack>
-                  </Paper>
+                  </SectionCard>
                 ))}
               </Box>
               <Button startIcon={<AddRoundedIcon />} variant="outlined" disabled={saving} onClick={addProcedure}>

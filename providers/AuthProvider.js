@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { auth, googleProvider } from '@/lib/firebase';
 import globalCache from '@/lib/cache';
-import { startDesktopFirestoreBackup } from '@/lib/desktopFirestoreBackup';
+import { peekDoctorProfile, loadDoctorProfile } from '@/lib/doctorProfile';
 import { isDentistProfile } from '@/lib/dental';
 import {
   onAuthStateChanged,
@@ -11,8 +11,6 @@ import {
   signInWithPopup,
   signOut as fbSignOut,
 } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
 
 const AuthCtx = createContext({
   user: null,
@@ -29,9 +27,11 @@ const AuthCtx = createContext({
 export const useAuth = () => useContext(AuthCtx);
 
 export default function AuthProvider({ children }) {
+  // Hydrate synchronously from the shared cache so a refresh paints with the
+  // doctor identity already available instead of waiting on Firestore.
   const [user, setUser] = useState(null);
-  const [profile, setProfile] = useState(null);
-  const [doctorUid, setDoctorUid] = useState(null);
+  const [profile, setProfile] = useState(() => globalCache.doctorProfile || null);
+  const [doctorUid, setDoctorUid] = useState(() => globalCache.doctorProfile?._uid || null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -44,24 +44,23 @@ export default function AuthProvider({ children }) {
         globalCache.clear();
         return;
       }
-      setLoading(true);
-      try {
-        const doctorRef = doc(db, 'doctors', u.uid);
-        const doctorSnap = await getDoc(doctorRef);
-        if (doctorSnap.exists()) {
-          setProfile(doctorSnap.data());
-          setDoctorUid(u.uid);
-        } else {
-          setProfile(null);
-          setDoctorUid(u.uid);
-        }
-      } catch (e) {
-        console.error('Error loading doctor profile:', e);
-        setProfile(null);
+
+      // Instant path: cached profile from memory or sessionStorage.
+      const cached = peekDoctorProfile(u.uid);
+      if (cached) {
+        setProfile(cached);
         setDoctorUid(u.uid);
-      } finally {
         setLoading(false);
+        return;
       }
+
+      // Do not block the UI on the profile read: the route guard already gates
+      // access and will pick the same in-flight request up.
+      setDoctorUid(u.uid);
+      setLoading(false);
+
+      const loaded = await loadDoctorProfile(u.uid);
+      if (loaded) setProfile(loaded);
     });
     return () => unsub();
   }, []);
@@ -69,7 +68,19 @@ export default function AuthProvider({ children }) {
   const uid = user?.uid;
   useEffect(() => {
     const backup = window.electronAPI?.firestoreBackup;
-    if (uid && backup) return startDesktopFirestoreBackup(uid, backup);
+    if (!uid || !backup) return undefined;
+    let cancelled = false;
+    let stop;
+    import('@/lib/desktopFirestoreBackup')
+      .then(({ startDesktopFirestoreBackup }) => {
+        if (cancelled) return;
+        stop = startDesktopFirestoreBackup(uid, backup);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      try { stop?.(); } catch {}
+    };
   }, [uid]);
 
   const isDentist = useMemo(() => isDentistProfile(profile), [profile]);

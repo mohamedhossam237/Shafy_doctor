@@ -34,8 +34,6 @@ import ToggleOffIcon from '@mui/icons-material/ToggleOff';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import ShareIcon from '@mui/icons-material/Share';
 import ArticleIcon from '@mui/icons-material/Article';
-import ReviewsIcon from '@mui/icons-material/Reviews';
-import StarIcon from '@mui/icons-material/Star';
 import LockIcon from '@mui/icons-material/Lock';
 import CloseIcon from '@mui/icons-material/Close';
 
@@ -122,7 +120,7 @@ export default function DoctorProfilePage() {
     if (q.lang) setIsArabic(String(q.lang).toLowerCase().startsWith('ar'));
     else if (q.ar) setIsArabic(q.ar === '1' || String(q.ar).toLowerCase() === 'true');
     else setIsArabic(true);
-    if (['about', 'services', 'booking', 'gallery', 'reviews', 'posts'].includes(String(q.tab))) setTab(String(q.tab));
+    if (['about', 'services', 'booking', 'gallery', 'posts'].includes(String(q.tab))) setTab(String(q.tab));
   }, [router.query]);
 
   React.useEffect(() => {
@@ -283,6 +281,13 @@ export default function DoctorProfilePage() {
   const openHoursForClinic = (clinic) => {
     setHoursClinicId(clinic.id);
     setOpenHours(true);
+  };
+
+  const hoursSummary = (working) => {
+    if (!working) return '';
+    const days = ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'].filter((day) => working?.[day]?.open).length;
+    const duration = Number(working.appointmentDuration || working.slotMinutes || 15) || 15;
+    return isArabic ? `${days} أيام مفتوحة · ${duration} دقيقة` : `${days} open days · ${duration} min`;
   };
 
   const handleHoursSaved = async (obj) => {
@@ -464,18 +469,16 @@ export default function DoctorProfilePage() {
       count: (doctor?.certifications?.length || 0) + (doctor?.education?.length || 0),
     },
     { id: 'gallery', label: t('Gallery', 'المعرض'), icon: <PhotoLibraryIcon />, count: allImages.length },
-    { id: 'reviews', label: t('Reviews', 'الآراء'), icon: <ReviewsIcon />, count: reviews.length },
     { id: 'posts', label: t('Posts', 'المنشورات'), icon: <ArticleIcon />, count: posts.length },
-  ], [allImages.length, clinicsList.length, doctor, reviews.length, posts.length, services.length, t]);
+  ], [allImages.length, clinicsList.length, doctor, posts.length, services.length, t]);
 
   const tabItems = React.useMemo(() => [
     { id: 'about', label: t('About', 'نبذة'), icon: <PersonIcon fontSize="small" /> },
     { id: 'services', label: t('Services & prices', 'الخدمات والأسعار'), icon: <MedicalServicesIcon fontSize="small" />, count: services.length },
     { id: 'booking', label: t('Appointments', 'المواعيد'), icon: <CalendarMonthIcon fontSize="small" />, count: clinicsList.length },
     { id: 'gallery', label: t('Gallery', 'المعرض'), icon: <PhotoLibraryIcon fontSize="small" />, count: allImages.length },
-    { id: 'reviews', label: t('Reviews', 'التقييمات'), icon: <ReviewsIcon fontSize="small" />, count: reviews.length },
     { id: 'posts', label: t('Posts', 'المنشورات'), icon: <ArticleIcon fontSize="small" />, count: posts.length },
-  ], [allImages.length, clinicsList.length, posts.length, reviews.length, services.length, t]);
+  ], [allImages.length, clinicsList.length, posts.length, services.length, t]);
 
   const completionItems = React.useMemo(() => ([
     { id: 'bio', weight: 10, ok: !!(doctor?.bio_ar || doctor?.bio_en), label: t('Add a short bio', 'أضف نبذة قصيرة'), onAction: () => openDlg('overview') },
@@ -490,8 +493,7 @@ export default function DoctorProfilePage() {
     { id: 'socials', weight: 5, ok: !!(doctor?.socials && Object.values(doctor.socials).some(Boolean)), label: t('Link a social profile', 'اربط حسابًا اجتماعيًا'), onAction: () => openDlg('links') },
     { id: 'payment', weight: 5, ok: !!doctor?.payment, label: t('Add payment details', 'أضف بيانات الدفع'), onAction: () => openDlg('payment') },
     { id: 'awards', weight: 5, ok: !!doctor?.awards?.length, label: t('Add an award', 'أضف جائزة'), onAction: () => openDlg('awards') },
-    { id: 'posts', weight: 5, ok: posts.length > 0, label: t('Publish your first post', 'انشر أول منشور'), onAction: () => selectTab('posts') },
-    { id: 'reviews', weight: 5, ok: reviews.length > 0, label: t('Collect patient reviews', 'اجمع آراء المرضى'), onAction: () => selectTab('reviews') },
+    { id: 'posts', weight: 10, ok: posts.length > 0, label: t('Publish your first post', 'انشر أول منشور'), onAction: () => selectTab('posts') },
     { id: 'experience', weight: 5, ok: Number(doctor?.experienceYears) > 0, label: t('Add years of experience', 'أضف سنوات الخبرة'), onAction: () => openDlg('overview') },
   ]), [doctor, clinicsList, services.length, allImages.length, posts.length, reviews.length, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -536,12 +538,6 @@ export default function DoctorProfilePage() {
     }
   };
 
-  const reviewBuckets = React.useMemo(() => ([5, 4, 3, 2, 1].map((star) => ({
-    star,
-    count: reviews.filter((review) => Math.round(Number(review.rating) || 0) === star).length,
-  }))), [reviews]);
-
-
   const copy = async (txt) => {
     try {
       await navigator.clipboard.writeText(String(txt || ''));
@@ -556,29 +552,28 @@ export default function DoctorProfilePage() {
     <Paper
       elevation={0}
       sx={{
-        p: 2,
-        borderRadius: 3,
+        p: { xs: 1.25, sm: 1.5 },
+        borderRadius: 2.5,
         display: 'flex',
         alignItems: 'center',
-        gap: 2,
-        bgcolor: 'rgba(255,255,255,0.6)',
-        border: '1px solid rgba(255,255,255,0.5)',
-        transition: 'all 0.2s ease',
-        '&:hover': {
-          bgcolor: 'rgba(255,255,255,0.9)',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.05)'
-        }
+        gap: 1.5,
+        height: '100%',
+        minWidth: 0,
+        bgcolor: 'background.default',
+        border: '1px solid',
+        borderColor: 'divider',
       }}
     >
       <Box
         sx={{
-          width: 48,
-          height: 48,
-          borderRadius: 2.5,
+          width: 40,
+          height: 40,
+          borderRadius: 2,
           display: 'grid', placeItems: 'center',
-          bgcolor: 'primary.50',
+          bgcolor: 'action.hover',
           color: 'primary.main',
           flexShrink: 0,
+          '& svg': { fontSize: 20 },
         }}
       >
         <Box>{icon}</Box>
@@ -602,128 +597,114 @@ export default function DoctorProfilePage() {
   return (
     <AppLayout>
       <Box dir={dir} sx={{ textAlign: isArabic ? 'right' : 'left' }}>
-        <Container maxWidth="md" sx={{ pt: 2 }}>
-          {/* Social header */}
-          {loading ? (
-            <Skeleton variant="rounded" height={240} sx={{ borderRadius: 5 }} />
-          ) : doctor ? (
-            <ProfileHero
-              doctor={doctor}
-              isArabic={isArabic}
-              t={t}
-              avatarUrl={avatarUrl}
-              stats={stats}
-              highlights={highlights}
-              identity={identity}
-              available={available}
-              completion={completion}
-              onEdit={() => openDlg('overview')}
-              onPreview={() => setPreviewOpen(true)}
-              onShare={() => setShareOpen(true)}
-              onRefresh={fetchDoctor}
-              onHighlight={selectTab}
-            />
-          ) : null}
+        <Container maxWidth="lg" sx={{ pt: { xs: 1.5, md: 2 }, pb: { xs: 3, md: 4 } }}>
+          <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={onSelectedFile} multiple />
+          <Grid container spacing={{ xs: 2, md: 3 }} alignItems="flex-start">
+            <Grid size={{ xs: 12, md: 4 }} sx={{ minWidth: 0 }}>
+              <Box sx={{ position: { md: 'sticky' }, top: { md: 16 } }}>
+                {/* Social header */}
+                {loading ? (
+                  <Skeleton variant="rounded" height={320} sx={{ borderRadius: 4 }} />
+                ) : doctor ? (
+                  <ProfileHero
+                    doctor={doctor}
+                    isArabic={isArabic}
+                    t={t}
+                    avatarUrl={avatarUrl}
+                    stats={stats}
+                    highlights={highlights}
+                    identity={identity}
+                    available={available}
+                    completion={completion}
+                    onEdit={() => openDlg('overview')}
+                    onPreview={() => setPreviewOpen(true)}
+                    onShare={() => setShareOpen(true)}
+                    onRefresh={fetchDoctor}
+                    onHighlight={selectTab}
+                  />
+                ) : null}
 
-          {!loading && doctor && (
-            <>
-              <Box sx={{ mt: 1.5 }}>
-                <CompletionCard percent={completion} missing={missingItems} t={t} />
+                {!loading && doctor && (
+                  <>
+                    <Box sx={{ mt: 1.5 }}>
+                      <CompletionCard percent={completion} missing={missingItems} t={t} />
+                    </Box>
+                    {badges.length > 0 && (
+                      <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" sx={{ mt: 1.5 }}>
+                        {badges.map((badge) => (
+                          <Chip key={badge.id} icon={<WorkspacePremiumIcon />} label={badge.label} color="warning" variant="outlined" size="small" sx={{ fontWeight: 800 }} />
+                        ))}
+                      </Stack>
+                    )}
+                  </>
+                )}
               </Box>
-              <Box sx={{ mt: 1.5 }}>
-                <ProfileTabs tabs={tabItems} value={tab} onChange={selectTab} isArabic={isArabic} />
-              </Box>
-            </>
-          )}
+            </Grid>
 
-          {/* Upload bar — management tools live on the About tab */}
+            <Grid size={{ xs: 12, md: 8 }} sx={{ minWidth: 0 }}>
+              {!loading && doctor && (
+                <Box sx={{ mb: { xs: 1.5, sm: 2 } }}>
+                  <ProfileTabs tabs={tabItems} value={tab} onChange={selectTab} isArabic={isArabic} />
+                </Box>
+              )}
+
+              {/* Profile tools */}
           {tab === 'about' && (
-          <Paper
-            elevation={0}
-            sx={{
-              p: 2,
-              borderRadius: 4,
-              mt: 3,
-              border: "1px solid rgba(255, 255, 255, 0.6)",
-              background: "linear-gradient(135deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.7) 100%)",
-              backdropFilter: "blur(20px)",
-              boxShadow: "0 8px 32px rgba(0,0,0,0.05)",
-            }}
-          >
-            <Stack direction={isArabic ? 'row-reverse' : 'row'} alignItems="center" justifyContent="space-between" spacing={2}>
-              <Typography variant="subtitle1" color="text.primary" fontWeight={800}>
-                {t('Manage Profile', 'إدارة الملف الشخصي')}
-              </Typography>
-              <Stack direction={isArabic ? 'row-reverse' : 'row'} spacing={1.5}>
-                <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={onSelectedFile} multiple />
-                <Button
-                  startIcon={<AddAPhotoIcon />}
-                  variant="outlined"
-                  onClick={() => fileInputRef.current?.click()}
-                  sx={{
-                    borderRadius: 3,
-                    borderColor: 'primary.main',
-                    color: 'primary.main',
-                    '&:hover': { bgcolor: 'primary.50' }
-                  }}
-                >
-                  {t('Upload Photos', 'رفع صور')}
-                </Button>
-                <Button
-                  startIcon={<LogoutIcon />}
-                  variant="contained"
-                  color="error"
-                  onClick={doLogout}
-                  sx={{
-                    borderRadius: 3,
-                    boxShadow: '0 4px 12px rgba(211, 47, 47, 0.2)',
-                    '&:hover': { boxShadow: '0 6px 16px rgba(211, 47, 47, 0.3)' }
-                  }}
-                >
-                  {t('Logout', 'تسجيل الخروج')}
-                </Button>
-              </Stack>
-            </Stack>
-
-            <Box
-              ref={dropRef}
+            <Paper
+              elevation={0}
               sx={{
-                mt: 2,
-                p: 3,
+                p: { xs: 1.5, sm: 2 },
+                mb: 2,
                 borderRadius: 3,
-                border: (t) => `2px dashed ${t.palette.divider}`,
-                textAlign: 'center',
-                transition: 'all 0.2s ease',
-                bgcolor: 'rgba(255,255,255,0.5)',
-                '&[data-hover="1"]': {
-                  borderColor: 'primary.main',
-                  bgcolor: 'rgba(25, 118, 210, 0.08)',
-                  transform: 'scale(1.01)'
-                },
+                border: '1px dashed',
+                borderColor: 'divider',
+                bgcolor: 'background.paper',
               }}
             >
-              <Stack alignItems="center" spacing={1}>
-                <Box
-                  sx={{
-                    width: 48,
-                    height: 48,
-                    borderRadius: '50%',
-                    bgcolor: 'primary.50',
-                    color: 'primary.main',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    mb: 1
-                  }}
-                >
-                  <UploadFileIcon fontSize="large" />
-                </Box>
-                <Typography variant="body2" color="text.secondary" fontWeight={500}>
-                  {t('Drag & drop images here, or click “Upload Photos”.', 'اسحب وأفلت الصور هنا أو اضغط "رفع صور".')}
-                </Typography>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ xs: 'stretch', sm: 'center' }} justifyContent="space-between">
+                <Stack direction="row" spacing={1.25} alignItems="center">
+                  <Box sx={{ width: 38, height: 38, borderRadius: 2, display: 'grid', placeItems: 'center', flexShrink: 0, bgcolor: 'action.hover', color: 'primary.main' }}>
+                    <UploadFileIcon fontSize="small" />
+                  </Box>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="subtitle2" fontWeight={800} sx={{ fontSize: 13.5 }}>
+                      {t('Profile media', 'صور الملف')}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {t('Upload or drag clinic photos', 'ارفع أو اسحب صور العيادة')}
+                    </Typography>
+                  </Box>
+                </Stack>
+                <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }} useFlexGap>
+                  <Button size="small" startIcon={<AddAPhotoIcon />} variant="contained" onClick={() => fileInputRef.current?.click()} sx={{ borderRadius: 2, fontWeight: 700 }}>
+                    {t('Upload photos', 'رفع صور')}
+                  </Button>
+                  <Button size="small" startIcon={<LogoutIcon />} color="error" variant="text" onClick={doLogout} sx={{ borderRadius: 2 }}>
+                    {t('Logout', 'خروج')}
+                  </Button>
+                </Stack>
               </Stack>
-            </Box>
-          </Paper>
+              <Box
+                ref={dropRef}
+                sx={{
+                  display: { xs: 'none', sm: 'flex' },
+                  mt: 1.5,
+                  p: 1.25,
+                  borderRadius: 2,
+                  border: '1px dashed',
+                  borderColor: 'divider',
+                  bgcolor: 'action.hover',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  transition: 'all .2s ease',
+                  '&[data-hover="1"]': { borderColor: 'primary.main', bgcolor: 'primary.50' },
+                }}
+              >
+                <Typography variant="caption" color="text.secondary">
+                  {t('Drop images here to add them to the gallery.', 'اسحب الصور هنا لإضافتها للمعرض.')}
+                </Typography>
+              </Box>
+            </Paper>
           )}
 
           {/* Content */}
@@ -735,9 +716,10 @@ export default function DoctorProfilePage() {
               sx={{
                 p: 4,
                 mt: 3,
-                borderRadius: 4,
-                bgcolor: 'rgba(255,255,255,0.6)',
-                border: '1px solid rgba(255,255,255,0.5)',
+                borderRadius: 3,
+                bgcolor: 'background.paper',
+                border: '1px dashed',
+                borderColor: 'divider',
                 textAlign: 'center'
               }}
             >
@@ -760,28 +742,28 @@ export default function DoctorProfilePage() {
                   }
                 >
                   <Grid container spacing={1.25}>
-                    <Grid item xs={12} md={6}>
+                    <Grid size={{ xs: 12, md: 6 }}>
                       <InfoTile icon={<PersonIcon />} title={t('Bio', 'نبذة')} value={doctor[isArabic ? 'bio_ar' : 'bio_en']} rtl={isArabic} />
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid size={{ xs: 12, md: 6 }}>
                       <InfoTile icon={<SchoolIcon />} title={t('Qualifications', 'المؤهل العلمي')} value={doctor[isArabic ? 'qualifications_ar' : 'qualifications_en']} rtl={isArabic} />
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid size={{ xs: 12, md: 6 }}>
                       <InfoTile icon={<ApartmentIcon />} title={t('University', 'الجامعة')} value={doctor[isArabic ? 'university_ar' : 'university_en']} rtl={isArabic} />
                     </Grid>
-                    <Grid item xs={6} md={3}>
+                    <Grid size={{ xs: 6, md: 3 }}>
                       <InfoTile icon={<CalendarMonthIcon />} title={t('Graduation Year', 'سنة التخرج')} value={doctor?.graduationYear} rtl={isArabic} />
                     </Grid>
-                    <Grid item xs={6} md={3}>
+                    <Grid size={{ xs: 6, md: 3 }}>
                       <InfoTile icon={<WorkIcon />} title={t('Experience', 'سنوات الخبرة')} value={doctor?.experienceYears != null ? `${doctor.experienceYears} ${t('years', 'سنوات')}` : ''} rtl={isArabic} />
                     </Grid>
-                    <Grid item xs={6} md={3}>
+                    <Grid size={{ xs: 6, md: 3 }}>
                       <InfoTile icon={<MonetizationOnIcon />} title={t('Checkup Price', 'سعر الكشف')} value={doctor?.checkupPrice != null ? `${doctor.checkupPrice} ${t('EGP', 'جنيه')}` : ''} rtl={isArabic} />
                     </Grid>
-                    <Grid item xs={6} md={3}>
+                    <Grid size={{ xs: 6, md: 3 }}>
                       <InfoTile icon={<MonetizationOnIcon />} title={t('Follow-up Price', 'سعر المتابعة')} value={doctor?.followUpPrice != null ? `${doctor.followUpPrice} ${t('EGP', 'جنيه')}` : ''} rtl={isArabic} />
                     </Grid>
-                    <Grid item xs={6} md={3}>
+                    <Grid size={{ xs: 6, md: 3 }}>
                       <InfoTile icon={<PhoneIcon />} title={t('Phone', 'رقم الهاتف')} value={doctor?.phone} rtl={isArabic} />
                     </Grid>
                   </Grid>
@@ -822,7 +804,7 @@ export default function DoctorProfilePage() {
 
                       {/* tiles row */}
                       <Grid container spacing={1.25} sx={{ mt: 0.25 }}>
-                        <Grid item xs={12} md={6}>
+                        <Grid size={{ xs: 12, md: 6 }}>
                           <FieldTile
                             icon={<PublicIcon />}
                             title={t('InstaPay ID', 'معرّف إنستا باي')}
@@ -843,7 +825,7 @@ export default function DoctorProfilePage() {
                             }
                           />
                         </Grid>
-                        <Grid item xs={12} md={6}>
+                        <Grid size={{ xs: 12, md: 6 }}>
                           <FieldTile
                             icon={<PhoneIcon />}
                             title={t('InstaPay Mobile', 'موبايل إنستا باي')}
@@ -878,7 +860,7 @@ export default function DoctorProfilePage() {
                         </Grid>
 
                         {doctor.payment.type === 'wallet' && (
-                          <Grid item xs={12} md={6}>
+                          <Grid size={{ xs: 12, md: 6 }}>
                             <FieldTile
                               icon={<PhoneIcon />}
                               title={t('Wallet Number', 'رقم المحفظة')}
@@ -914,7 +896,7 @@ export default function DoctorProfilePage() {
                         )}
 
                         {doctor.payment.notes && (
-                          <Grid item xs={12}>
+                          <Grid size={{ xs: 12 }}>
                             <FieldTile
                               icon={<MonetizationOnIcon />}
                               title={t('Notes', 'ملاحظات')}
@@ -939,7 +921,7 @@ export default function DoctorProfilePage() {
               {/* Services & Subspecialties */}
               {tab === 'services' && (
               <Grid container spacing={1.25} sx={{ mt: 0.5 }}>
-                <Grid item xs={12} md={6}>
+                <Grid size={{ xs: 12, md: 6 }}>
                   <SectionCard
                     id="services"
                     icon={<MedicalServicesIcon />}
@@ -992,7 +974,7 @@ export default function DoctorProfilePage() {
                   </SectionCard>
                 </Grid>
 
-                <Grid item xs={12} md={6}>
+                <Grid size={{ xs: 12, md: 6 }}>
                   <SectionCard
                     id="subspecialties"
                     icon={<LocalHospitalIcon />}
@@ -1037,9 +1019,9 @@ export default function DoctorProfilePage() {
                   rtl={isArabic}
                 >
                   {/* Add Clinic Form */}
-                  <Paper elevation={0} sx={{ p: 2, mb: 2, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.6)', border: '1px solid rgba(255,255,255,0.5)' }}>
+                  <Paper elevation={0} sx={{ p: 1.5, mb: 2, borderRadius: 2.5, bgcolor: 'background.default', border: '1px dashed', borderColor: 'divider' }}>
                     <Grid container spacing={1}>
-                      <Grid item xs={12} md={4}>
+                      <Grid size={{ xs: 12, md: 4 }}>
                         <TextField
                           label={t('Clinic Name', 'اسم العيادة')}
                           value={newClinic.name_ar}
@@ -1047,7 +1029,7 @@ export default function DoctorProfilePage() {
                           fullWidth size="small"
                         />
                       </Grid>
-                      <Grid item xs={12} md={5}>
+                      <Grid size={{ xs: 12, md: 5 }}>
                         <TextField
                           label={t('Address', 'العنوان')}
                           value={newClinic.address_ar}
@@ -1055,7 +1037,7 @@ export default function DoctorProfilePage() {
                           fullWidth size="small"
                         />
                       </Grid>
-                      <Grid item xs={7} md={2}>
+                      <Grid size={{ xs: 7, md: 2 }}>
                         <TextField
                           label={t('Phone', 'هاتف العيادة')}
                           value={newClinic.phone}
@@ -1063,7 +1045,7 @@ export default function DoctorProfilePage() {
                           fullWidth size="small"
                         />
                       </Grid>
-                      <Grid item xs={5} md={1} sx={{ display: 'flex', alignItems: 'stretch' }}>
+                      <Grid size={{ xs: 5, md: 1 }} sx={{ display: 'flex', alignItems: 'stretch' }}>
                         <Button
                           onClick={addClinic}
                           variant="contained"
@@ -1090,20 +1072,18 @@ export default function DoctorProfilePage() {
                             key={c.id}
                             elevation={0}
                             sx={{
-                              p: 2,
-                              borderRadius: 3,
-                              bgcolor: 'rgba(255,255,255,0.6)',
-                              border: '1px solid rgba(255,255,255,0.5)',
-                              transition: 'all 0.2s ease',
-                              '&:hover': {
-                                bgcolor: 'rgba(255,255,255,0.9)',
-                                boxShadow: '0 4px 12px rgba(0,0,0,0.05)'
-                              }
+                              p: { xs: 1.5, sm: 2 },
+                              borderRadius: 2.5,
+                              bgcolor: 'background.default',
+                              border: '1px solid',
+                              borderColor: 'divider',
+                              transition: 'border-color .2s ease',
+                              '&:hover': { borderColor: 'action.disabled' }
                             }}
                           >
                             {editing ? (
                               <Grid container spacing={1} alignItems="center">
-                                <Grid item xs={12} md={3}>
+                                <Grid size={{ xs: 12, md: 3 }}>
                                   <TextField
                                     label={t('Clinic Name', 'اسم العيادة')}
                                     value={editClinic.name_ar}
@@ -1111,7 +1091,7 @@ export default function DoctorProfilePage() {
                                     fullWidth size="small"
                                   />
                                 </Grid>
-                                <Grid item xs={12} md={6}>
+                                <Grid size={{ xs: 12, md: 6 }}>
                                   <TextField
                                     label={t('Address', 'العنوان')}
                                     value={editClinic.address_ar}
@@ -1119,7 +1099,7 @@ export default function DoctorProfilePage() {
                                     fullWidth size="small"
                                   />
                                 </Grid>
-                                <Grid item xs={7} md={2}>
+                                <Grid size={{ xs: 7, md: 2 }}>
                                   <TextField
                                     label={t('Phone', 'هاتف العيادة')}
                                     value={editClinic.phone}
@@ -1127,7 +1107,7 @@ export default function DoctorProfilePage() {
                                     fullWidth size="small"
                                   />
                                 </Grid>
-                                <Grid item xs={5} md={1}>
+                                <Grid size={{ xs: 5, md: 1 }}>
                                   <Stack direction="row" spacing={1}>
                                     <Button size="small" variant="contained" onClick={() => saveEditClinic(c)}>{t('Save', 'حفظ')}</Button>
                                     <Button size="small" onClick={cancelEditClinic}>{t('Cancel', 'إلغاء')}</Button>
@@ -1135,7 +1115,7 @@ export default function DoctorProfilePage() {
                                 </Grid>
                               </Grid>
                             ) : (
-                              <Stack direction={isArabic ? 'row-reverse' : 'row'} spacing={1} alignItems="center" justifyContent="space-between">
+                              <Stack direction={{ xs: 'column', sm: isArabic ? 'row-reverse' : 'row' }} spacing={1.25} alignItems={{ xs: 'stretch', sm: 'center' }} justifyContent="space-between">
                                 <Stack spacing={0.5} sx={{ minWidth: 0 }}>
                                   <Stack direction={isArabic ? 'row-reverse' : 'row'} spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
                                     <Typography variant="subtitle1" fontWeight={800} color="primary.main" sx={{ maxWidth: { xs: '100%', md: 400 }, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -1154,16 +1134,20 @@ export default function DoctorProfilePage() {
                                   <Typography variant="body2" color="text.secondary">
                                     {t('Phone', 'هاتف')}: {c.phone || '—'}
                                   </Typography>
-                                  <Typography variant="caption" color="text.secondary">
-                                    {c.working_hours ? t('Working hours set', 'تم ضبط ساعات العمل') : t('No hours yet', 'لا توجد ساعات بعد')}
+                                  <Typography variant="caption" color={c.working_hours ? 'success.main' : 'text.secondary'} fontWeight={c.working_hours ? 700 : 400}>
+                                    {c.working_hours ? hoursSummary(c.working_hours) : t('No hours yet — add them in one tap', 'لا توجد مواعيد بعد — أضفها بضغطة')}
                                   </Typography>
                                 </Stack>
-                                <Stack direction={isArabic ? 'row-reverse' : 'row'} spacing={0.5}>
-                                  <Tooltip title={t('Edit Hours', 'تعديل ساعات العمل')}>
-                                    <IconButton onClick={() => openHoursForClinic(c)}>
-                                      <AccessTimeIcon />
-                                    </IconButton>
-                                  </Tooltip>
+                                <Stack direction={isArabic ? 'row-reverse' : 'row'} spacing={0.5} alignItems="center" sx={{ flexWrap: 'wrap' }} useFlexGap>
+                                  <Button
+                                    size="small"
+                                    variant={c.working_hours ? 'outlined' : 'contained'}
+                                    startIcon={<AccessTimeIcon />}
+                                    onClick={() => openHoursForClinic(c)}
+                                    sx={{ borderRadius: 2, fontWeight: 700, flexShrink: 0 }}
+                                  >
+                                    {c.working_hours ? t('Hours', 'ساعات العمل') : t('Set hours', 'ضبط المواعيد')}
+                                  </Button>
                                   <Tooltip title={t('Toggle Status', 'تبديل الحالة')}>
                                     <IconButton onClick={() => toggleClinicActive(c)}>
                                       {c.active ? <ToggleOnIcon color="success" /> : <ToggleOffIcon />}
@@ -1194,7 +1178,7 @@ export default function DoctorProfilePage() {
               {/* Education, Certs, Memberships, Awards */}
               {tab === 'about' && (
               <Grid container spacing={1.25} sx={{ mt: 0.5 }}>
-                <Grid item xs={12} md={6}>
+                <Grid size={{ xs: 12, md: 6 }}>
                   <SectionCard
                     id="education"
                     icon={<SchoolIcon />}
@@ -1215,7 +1199,7 @@ export default function DoctorProfilePage() {
                     )}
                   </SectionCard>
                 </Grid>
-                <Grid item xs={12} md={6}>
+                <Grid size={{ xs: 12, md: 6 }}>
                   <SectionCard
                     id="certs"
                     icon={<WorkspacePremiumIcon />}
@@ -1236,7 +1220,7 @@ export default function DoctorProfilePage() {
                     )}
                   </SectionCard>
                 </Grid>
-                <Grid item xs={12} md={6}>
+                <Grid size={{ xs: 12, md: 6 }}>
                   <SectionCard
                     id="memberships"
                     icon={<GroupsIcon />}
@@ -1252,7 +1236,7 @@ export default function DoctorProfilePage() {
                     )}
                   </SectionCard>
                 </Grid>
-                <Grid item xs={12} md={6}>
+                <Grid size={{ xs: 12, md: 6 }}>
                   <SectionCard
                     id="awards"
                     icon={<WorkspacePremiumIcon />}
@@ -1329,89 +1313,6 @@ export default function DoctorProfilePage() {
                 </Box>
               )}
 
-              {/* Reviews */}
-              {tab === 'reviews' && (
-                <Box sx={{ mt: 2 }}>
-                  <SectionCard
-                    id="reviews"
-                    icon={<ReviewsIcon />}
-                    title={t('Patient reviews', 'تقييمات المرضى')}
-                    rtl={isArabic}
-                    action={<Chip size="small" label={`${reviews.length}`} />}
-                  >
-                    {reviews.length === 0 ? (
-                      <EmptyPrompt
-                        rtl={isArabic}
-                        text={t('No reviews yet. Share your profile link so patients can rate their visit.',
-                          'لا توجد تقييمات بعد. شارك لينك ملفك ليقيّم المرضى زيارتهم.')}
-                        actionLabel={t('Share profile link', 'شارك لينك الملف')}
-                        onAction={() => setShareOpen(true)}
-                      />
-                    ) : (
-                      <Stack spacing={2}>
-                        <Stack direction={isArabic ? 'row-reverse' : 'row'} spacing={2.5} alignItems="center">
-                          <Box sx={{ textAlign: 'center', flexShrink: 0 }}>
-                            <Typography variant="h3" fontWeight={900} lineHeight={1}>{ratingValue || '—'}</Typography>
-                            <Stack direction="row" spacing={0.25} justifyContent="center" sx={{ color: '#ffb300', mt: 0.5 }}>
-                              {Array.from({ length: Math.round(ratingValue) }, (_, star) => <StarIcon key={star} sx={{ fontSize: 16 }} />)}
-                            </Stack>
-                            <Typography variant="caption" color="text.secondary">
-                              {t(`${reviews.length} reviews`, `${reviews.length} تقييم`)}
-                            </Typography>
-                          </Box>
-                          <Stack spacing={0.5} sx={{ flex: 1 }}>
-                            {reviewBuckets.map((bucket) => (
-                              <Stack key={bucket.star} direction="row" spacing={1} alignItems="center">
-                                <Typography variant="caption" sx={{ width: 20 }}>{bucket.star}★</Typography>
-                                <LinearProgress
-                                  variant="determinate"
-                                  value={reviews.length ? (bucket.count / reviews.length) * 100 : 0}
-                                  sx={{ height: 7, borderRadius: 999, flex: 1 }}
-                                  color="warning"
-                                />
-                                <Typography variant="caption" color="text.secondary" sx={{ width: 22, textAlign: 'end' }}>{bucket.count}</Typography>
-                              </Stack>
-                            ))}
-                          </Stack>
-                        </Stack>
-                        <Divider />
-                        <Stack spacing={1.5}>
-                          {reviews.map((review, index) => (
-                            <Paper key={review.id || index} variant="outlined" sx={{ p: 1.5, borderRadius: 2.5 }}>
-                              <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
-                                <Typography variant="body2" fontWeight={800}>{review.patientName || t('Patient', 'مريض')}</Typography>
-                                <Stack direction="row" spacing={0.25} sx={{ color: '#ffb300' }}>
-                                  {Array.from({ length: Math.round(Number(review.rating) || 0) }, (_, star) => <StarIcon key={star} sx={{ fontSize: 14 }} />)}
-                                </Stack>
-                              </Stack>
-                              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{review.text}</Typography>
-                              {review.reply && (
-                                <Paper elevation={0} sx={{ p: 1, mt: 1, borderRadius: 2, bgcolor: 'action.hover' }}>
-                                  <Typography variant="caption" fontWeight={800}>{t('Clinic reply', 'رد العيادة')}</Typography>
-                                  <Typography variant="body2">{review.reply}</Typography>
-                                </Paper>
-                              )}
-                            </Paper>
-                          ))}
-                        </Stack>
-                        <Button variant="outlined" startIcon={<ShareIcon />} onClick={() => setShareOpen(true)} sx={{ alignSelf: 'flex-start', borderRadius: 2 }}>
-                          {t('Ask patients for a review', 'اطلب تقييم من المرضى')}
-                        </Button>
-                      </Stack>
-                    )}
-                  </SectionCard>
-                </Box>
-              )}
-
-              {/* Badges */}
-              {tab === 'about' && badges.length > 0 && (
-                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>
-                  {badges.map((badge) => (
-                    <Chip key={badge.id} icon={<WorkspacePremiumIcon />} label={badge.label} color="warning" variant="outlined" sx={{ fontWeight: 800 }} />
-                  ))}
-                </Stack>
-              )}
-
               {/* Privacy */}
               {tab === 'about' && (
                 <Box sx={{ mt: 1.25 }}>
@@ -1445,6 +1346,8 @@ export default function DoctorProfilePage() {
               <Typography color="error">{err}</Typography>
             </Paper>
           )}
+            </Grid>
+          </Grid>
         </Container>
       </Box>
 

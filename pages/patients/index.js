@@ -42,7 +42,6 @@ import PatientSearchBar from '@/components/patients/PatientSearchBar';
 import PatientCard from '@/components/patients/PatientCard';
 import PatientListEmpty from '@/components/patients/PatientListEmpty';
 import globalCache, { readSessionCache, writeSessionCache } from '@/lib/cache';
-import { readDesktopRecords } from '@/lib/desktopFirestoreBackup';
 import { matchesPerson } from '@/lib/clinic/search';
 import { subscribeUnseenByPatient } from '@/lib/clinic/attachments';
 
@@ -98,6 +97,8 @@ export default function PatientsIndexPage() {
     (async () => {
       try {
         if (!cached && !navigator.onLine) {
+          // Desktop-only fallback: load the local SQLite helper on demand.
+          const { readDesktopRecords } = await import('@/lib/desktopFirestoreBackup');
           const localRows = await readDesktopRecords(user.uid, ['patients-associated', 'patients-registered']);
           if (!isMounted) return;
           if (localRows) {
@@ -172,8 +173,12 @@ export default function PatientsIndexPage() {
     return subscribeUnseenByPatient(user.uid, setUnseenByPatient);
   }, [user?.uid]);
 
+  // Keep typing responsive even with thousands of cards: the expensive
+  // filter runs on the deferred value, not on every keystroke.
+  const deferredQueryText = React.useDeferredValue(queryText);
+
   const filtered = React.useMemo(() => {
-    const q = queryText.trim().toLowerCase();
+    const q = deferredQueryText.trim().toLowerCase();
     const last7Days = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
     return patients.filter((p) => {
@@ -197,7 +202,7 @@ export default function PatientsIndexPage() {
     })
       // Patients with new lab / X-ray photos first.
       .sort((a, b) => (unseenByPatient[b.id] ? 1 : 0) - (unseenByPatient[a.id] ? 1 : 0));
-  }, [patients, queryText, quickFilter, unseenByPatient]);
+  }, [patients, deferredQueryText, quickFilter, unseenByPatient]);
 
   const sendMessage = async () => {
     if (!user?.uid || !msgPatient?.id || !msgBody.trim()) {
@@ -234,7 +239,8 @@ export default function PatientsIndexPage() {
     router.push(`/patients/${id}${isArabic ? '?lang=ar' : '?lang=en'}`);
   };
 
-  const handleDeleted = (deletedId) => {
+  // Stable callbacks keep the memoized patient cards from re-rendering.
+  const handleDeleted = React.useCallback((deletedId) => {
     setPatients((prev) => {
       const next = prev.filter((p) => p.id !== deletedId);
       globalCache.patients = next;
@@ -242,16 +248,16 @@ export default function PatientsIndexPage() {
       return next;
     });
     setOkMsg(isArabic ? 'تم حذف المريض' : 'Patient removed');
-  };
+  }, [user?.uid, isArabic]);
 
-  const handleUpdated = (updatedId, updatedData) => {
+  const handleUpdated = React.useCallback((updatedId, updatedData) => {
     setPatients((prev) => {
       const next = prev.map((p) => (p.id === updatedId ? { ...p, ...updatedData } : p));
       globalCache.patients = next;
       if (user?.uid) writeSessionCache(`patients_${user.uid}`, next);
       return next;
     });
-  };
+  }, [user?.uid]);
 
   return (
     <Protected>

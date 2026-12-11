@@ -57,7 +57,7 @@ async function loadJsPdfFromCdn() {
 }
 
 export default function PatientReportDetails() {
-  const { user } = useAuth();
+  const { user, isDentist } = useAuth();
   const router = useRouter();
   const { id } = router.query;
 
@@ -103,7 +103,10 @@ export default function PatientReportDetails() {
 
   if (!mounted) return null;
 
-  const title = row?.title || row?.titleAr || row?.titleEn || (isArabic ? 'تقرير طبي' : 'Medical Report');
+  const reportKind = isDentist
+    ? (row?.type === 'lab' ? (isArabic ? 'تقرير معملي' : 'Lab Report') : (isArabic ? 'تقرير أسنان' : 'Dental Report'))
+    : (isArabic ? 'تقرير طبي' : 'Medical Report');
+  const title = row?.title || row?.titleAr || row?.titleEn || reportKind;
   const patientName = row?.patientName || (isArabic ? 'مريض' : 'Patient');
   const patientID = row?.patientID || row?.patientId;
   const dateTxt = row?.date ? fmtDate(row.date) : '—';
@@ -133,7 +136,7 @@ export default function PatientReportDetails() {
   const shareToWhatsApp = () => {
     const t = isArabic ? (sAr, sEn) => sAr : (sAr, sEn) => sEn;
     const lines = [
-      t('📝 تقرير طبي', '📝 Medical Report'),
+      `📝 ${reportKind}`,
       `${t('العنوان', 'Title')}: ${title}`,
       `${t('المريض', 'Patient')}: ${patientName}${patientID ? ` (${patientID})` : ''}`,
       `${t('التاريخ', 'Date')}: ${dateTxt}`,
@@ -175,7 +178,7 @@ export default function PatientReportDetails() {
       };
 
       // Header
-      write(isArabic ? 'تقرير طبي' : 'Medical Report', { bold: true, size: 18 });
+      write(reportKind, { bold: true, size: 18 });
       y += 6;
 
       // Meta

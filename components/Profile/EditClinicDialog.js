@@ -54,12 +54,12 @@ export default function EditClinicDialog({ open, onClose, isArabic = false, clin
   return (
     <BaseDialog open={open} onClose={onClose} onSave={onSave} title={t('Clinic Details','بيانات العيادة')} isArabic={isArabic}>
       <Grid container spacing={1.25}>
-        <Grid item xs={12}><TextField fullWidth label={t('Clinic name','اسم العيادة')} value={form.name} onChange={onChange('name')} /></Grid>
-        <Grid item xs={12}><TextField fullWidth label={t('Address','العنوان')} value={form.address} onChange={onChange('address')} /></Grid>
-        <Grid item xs={12} md={6}><TextField fullWidth label={t('City','المدينة')} value={form.city} onChange={onChange('city')} /></Grid>
-        <Grid item xs={12} md={6}><TextField fullWidth label={t('Phone','الهاتف')} value={form.phone} onChange={onChange('phone')} /></Grid>
-        <Grid item xs={12} md={6}><TextField fullWidth label="WhatsApp" value={form.whatsapp} onChange={onChange('whatsapp')} /></Grid>
-        <Grid item xs={12} md={6}><TextField fullWidth label={t('Google Maps URL','رابط خرائط جوجل')} value={form.mapUrl} onChange={onChange('mapUrl')} /></Grid>
+        <Grid size={{ xs: 12 }}><TextField fullWidth label={t('Clinic name','اسم العيادة')} value={form.name} onChange={onChange('name')} /></Grid>
+        <Grid size={{ xs: 12 }}><TextField fullWidth label={t('Address','العنوان')} value={form.address} onChange={onChange('address')} /></Grid>
+        <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth label={t('City','المدينة')} value={form.city} onChange={onChange('city')} /></Grid>
+        <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth label={t('Phone','الهاتف')} value={form.phone} onChange={onChange('phone')} /></Grid>
+        <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth label="WhatsApp" value={form.whatsapp} onChange={onChange('whatsapp')} /></Grid>
+        <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth label={t('Google Maps URL','رابط خرائط جوجل')} value={form.mapUrl} onChange={onChange('mapUrl')} /></Grid>
       </Grid>
     </BaseDialog>
   );

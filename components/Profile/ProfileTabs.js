@@ -4,8 +4,9 @@ import * as React from 'react';
 import { Box, Button, Chip, Paper } from '@mui/material';
 
 /**
- * Sticky segmented navigation for the profile. Keeps the long page grouped
- * into the same mental model as a social profile.
+ * Sticky segmented navigation. Horizontally scrollable on phones with snap,
+ * equal-width segments on desktop. Icons are intentionally omitted: six
+ * Arabic labels need the horizontal room more than the decoration.
  */
 export default function ProfileTabs({ tabs = [], value, onChange, isArabic }) {
   return (
@@ -13,18 +14,21 @@ export default function ProfileTabs({ tabs = [], value, onChange, isArabic }) {
       elevation={0}
       sx={{
         position: 'sticky',
-        top: 8,
+        top: { xs: 4, md: 12 },
         zIndex: 20,
-        mb: 2,
+        mb: { xs: 1.5, sm: 2 },
         p: 0.5,
-        borderRadius: 3,
+        minWidth: 0,
+        maxWidth: '100%',
+        borderRadius: 2.5,
         border: '1px solid',
         borderColor: 'divider',
         bgcolor: 'background.paper',
-        backdropFilter: 'blur(12px)',
+        boxShadow: '0 6px 18px -16px rgba(15,23,42,.55)',
         display: 'flex',
         gap: 0.5,
         overflowX: 'auto',
+        scrollSnapType: 'x proximity',
         '&::-webkit-scrollbar': { display: 'none' },
       }}
     >
@@ -34,12 +38,14 @@ export default function ProfileTabs({ tabs = [], value, onChange, isArabic }) {
           <Button
             key={tab.id}
             onClick={() => onChange(tab.id)}
-            startIcon={tab.icon}
             sx={{
-              flex: { xs: '0 0 auto', md: 1 },
-              borderRadius: 2.5,
-              py: 0.75,
-              px: 1.5,
+              flex: { xs: '0 0 auto', md: '1 1 0' },
+              scrollSnapAlign: 'start',
+              borderRadius: 2,
+              py: 0.65,
+              px: { xs: 1.25, sm: 1.25 },
+              minWidth: 0,
+              fontSize: { xs: 12.5, sm: 13 },
               fontWeight: 800,
               whiteSpace: 'nowrap',
               color: active ? 'primary.main' : 'text.secondary',
@@ -52,7 +58,16 @@ export default function ProfileTabs({ tabs = [], value, onChange, isArabic }) {
               <Chip
                 size="small"
                 label={tab.count}
-                sx={{ ml: isArabic ? 0 : 0.75, mr: isArabic ? 0.75 : 0, height: 18, fontSize: 11, fontWeight: 800 }}
+                sx={{
+                  display: { xs: 'none', sm: 'inline-flex' },
+                  ml: isArabic ? 0 : 0.6,
+                  mr: isArabic ? 0.6 : 0,
+                  height: 17,
+                  minWidth: 17,
+                  fontSize: 10,
+                  fontWeight: 800,
+                  '& .MuiChip-label': { px: 0.4 },
+                }}
               />
             )}
           </Button>

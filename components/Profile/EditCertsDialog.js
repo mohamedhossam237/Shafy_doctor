@@ -241,7 +241,7 @@ export default function EditCertsDialog({
               <Paper key={row.id} variant="outlined" sx={{ p: 1.25, borderRadius: 2 }}>
                 <Grid container spacing={1.25} alignItems="center">
                   {/* Title (dual language) */}
-                  <Grid item xs={12} md={6}>
+                  <Grid size={{ xs: 12, md: 6 }}>
                     <TextField
                       fullWidth
                       label={`${labelTitle} (AR)`}
@@ -251,7 +251,7 @@ export default function EditCertsDialog({
                       helperText={idx === 0 && errs.title ? errs.title : ' '}
                     />
                   </Grid>
-                  <Grid item xs={12} md={6}>
+                  <Grid size={{ xs: 12, md: 6 }}>
                     <TextField
                       fullWidth
                       label={`${labelTitle} (EN)`}
@@ -261,7 +261,7 @@ export default function EditCertsDialog({
                   </Grid>
 
                   {/* Issuer / Year */}
-                  <Grid item xs={12} md={6}>
+                  <Grid size={{ xs: 12, md: 6 }}>
                     <TextField
                       fullWidth
                       label={labelIssuer}
@@ -269,7 +269,7 @@ export default function EditCertsDialog({
                       onChange={(e) => updateRow(row.id, { issuer: e.target.value })}
                     />
                   </Grid>
-                  <Grid item xs={6} md={3}>
+                  <Grid size={{ xs: 6, md: 3 }}>
                     <TextField
                       fullWidth
                       label={labelYear}
@@ -282,7 +282,7 @@ export default function EditCertsDialog({
                       inputProps={{ inputMode: 'numeric', pattern: '[0-9]*' }}
                     />
                   </Grid>
-                  <Grid item xs={6} md={3}>
+                  <Grid size={{ xs: 6, md: 3 }}>
                     <TextField
                       fullWidth
                       label={labelCredId}
@@ -292,7 +292,7 @@ export default function EditCertsDialog({
                   </Grid>
 
                   {/* URL */}
-                  <Grid item xs={12} md={9}>
+                  <Grid size={{ xs: 12, md: 9 }}>
                     <TextField
                       fullWidth
                       label={labelUrl}

@@ -45,14 +45,13 @@ import {
   query,
   where,
   getDocs,
-  doc,
-  getDoc,
   orderBy,
   limit,
 } from 'firebase/firestore';
 import { getCountFromServer } from '@/lib/offlineFirestore';
 import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
 import globalCache, { readSessionCache, writeSessionCache } from '@/lib/cache';
+import { loadDoctorProfile } from '@/lib/doctorProfile';
 import QueueBoard from '@/components/clinic/QueueBoard';
 import FollowUpCard from '@/components/clinic/FollowUpCard';
 import { subscribeDayAppointments, toYMD } from '@/lib/clinic/queue';
@@ -66,14 +65,24 @@ const AddPatientDialog = dynamic(() => import('@/components/patients/AddPatientD
 
 /* --------------------------- Helpers --------------------------- */
 
+// Intl formatters are expensive to construct; build them once per locale.
+const LONG_DATE_FORMATTERS = new Map();
+const TIME_FORMATTER = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const RELATIVE_FORMATTERS = new Map();
+
 function formatLongDate(isArabic) {
   const locale = isArabic ? 'ar-EG' : 'en-US';
-  return new Intl.DateTimeFormat(locale, {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  }).format(new Date());
+  let fmt = LONG_DATE_FORMATTERS.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    });
+    LONG_DATE_FORMATTERS.set(locale, fmt);
+  }
+  return fmt.format(new Date());
 }
 
 function toDate(val) {
@@ -100,7 +109,7 @@ function isToday(d) {
 
 function formatTime(d) {
   if (!d) return '—';
-  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(d);
+  return TIME_FORMATTER.format(d);
 }
 
 function formatAmount(amount) {
@@ -176,7 +185,12 @@ function getRelativeTime(date, isArabic) {
   if (!date) return '';
   const now = new Date();
   const diffInSeconds = Math.floor((now - new Date(date)) / 1000);
-  const rtf = new Intl.RelativeTimeFormat(isArabic ? 'ar' : 'en', { numeric: 'auto' });
+  const locale = isArabic ? 'ar' : 'en';
+  let rtf = RELATIVE_FORMATTERS.get(locale);
+  if (!rtf) {
+    rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+    RELATIVE_FORMATTERS.set(locale, rtf);
+  }
 
   if (diffInSeconds < 60) return isArabic ? 'الآن' : 'Just now';
   if (diffInSeconds < 3600) return rtf.format(-Math.floor(diffInSeconds / 60), 'minute');
@@ -494,15 +508,8 @@ export default function DashboardIndexPage() {
           repDocs,
           articlesSnap,
         ] = await Promise.all([
-          globalCache.doctorProfile?._uid === doctorUID
-            ? Promise.resolve(globalCache.doctorProfile)
-            : getDoc(doc(db, 'doctors', doctorUID))
-                .then((s) => {
-                  const data = s.exists() ? { _uid: doctorUID, ...s.data() } : {};
-                  if (s.exists()) globalCache.doctorProfile = data;
-                  return data;
-                })
-                .catch(() => ({})),
+          // Shared, deduplicated profile loader (AuthProvider already fetched it).
+          loadDoctorProfile(doctorUID).then((data) => data || {}),
           getDocs(query(colAppt, where('doctorUID', '==', doctorUID), where('date', 'in', dateStrings))).catch(() => ({ docs: [] })),
           getDocs(query(colAppt, where('doctorId', '==', doctorUID), where('date', 'in', dateStrings))).catch(() => ({ docs: [] })),
           getDocs(query(patientsCol, where('registeredBy', '==', doctorUID), orderBy('createdAt', 'desc'), limit(5))).catch(() => ({ docs: [] })),
@@ -730,8 +737,10 @@ export default function DashboardIndexPage() {
 
   return (
     <AppLayout
-      title={isArabic ? 'لوحة القيادة الإكلينيكية والإدارية' : 'Clinical & Executive Dashboard'}
-      subtitle={`${todayPretty} • ${isArabic ? 'متابعة حية للمواعيد، المرضى، التقارير، والإيرادات' : 'Live clinic telemetry for visits, patients & revenue'}`}
+      title={isDentist ? (isArabic ? 'لوحة عيادة الأسنان' : 'Dental Clinic Dashboard') : (isArabic ? 'لوحة القيادة الإكلينيكية والإدارية' : 'Clinical & Executive Dashboard')}
+      subtitle={`${todayPretty} • ${isDentist
+        ? (isArabic ? 'متابعة المواعيد وحالات الأسنان والتقارير والإيرادات' : 'Track appointments, dental cases, reports and revenue')
+        : (isArabic ? 'متابعة حية للمواعيد، المرضى، التقارير، والإيرادات' : 'Live clinic telemetry for visits, patients & revenue')}`}
     >
       <AddPatientDialog
         open={openAddPatient}
@@ -945,7 +954,7 @@ export default function DashboardIndexPage() {
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                 <Link href={withLang('/patient-reports/new')} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '999px', background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.28)', color: '#ffffff', textDecoration: 'none', fontSize: '0.78rem', fontWeight: 800 }}>
                   <AssessmentRoundedIcon sx={{ fontSize: 16 }} />
-                  <span>{isArabic ? 'تقرير طبي جديد' : 'New report'}</span>
+                  <span>{isDentist ? (isArabic ? 'تقرير أسنان جديد' : 'New dental report') : (isArabic ? 'تقرير طبي جديد' : 'New report')}</span>
                 </Link>
                 <Link href={withLang('/clinic-reports')} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '999px', background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.28)', color: '#ffffff', textDecoration: 'none', fontSize: '0.78rem', fontWeight: 800 }}>
                   <AnalyticsRoundedIcon sx={{ fontSize: 16 }} />
@@ -1110,9 +1119,9 @@ export default function DashboardIndexPage() {
             delay={0.1}
           />
           <KpiCard
-            title={isArabic ? 'إجمالي التقارير الطبية' : 'Medical Reports'}
+            title={isDentist ? (isArabic ? 'تقارير الأسنان' : 'Dental Reports') : (isArabic ? 'إجمالي التقارير الطبية' : 'Medical Reports')}
             value={loading ? '—' : counts.reports}
-            subtext={isArabic ? 'تقارير وروشتات موثقة سحابياً' : 'Cloud-synced clinical reports'}
+            subtext={isDentist ? (isArabic ? 'تقارير الزيارات وروشتات الأسنان' : 'Dental visit reports and prescriptions') : (isArabic ? 'تقارير وروشتات موثقة سحابياً' : 'Cloud-synced clinical reports')}
             icon={<AssessmentRoundedIcon sx={{ fontSize: 22 }} />}
             accent="#4f46e5"
             softBg="#eef2ff"
@@ -1228,7 +1237,7 @@ export default function DashboardIndexPage() {
                   >
                     <AssessmentRoundedIcon sx={{ fontSize: 16 }} />
                     <span>
-                      {isArabic ? 'أحدث التقارير' : 'Reports'} ({recentReports.length})
+                      {isDentist ? (isArabic ? 'أحدث تقارير الأسنان' : 'Recent Dental Reports') : (isArabic ? 'أحدث التقارير' : 'Reports')} ({recentReports.length})
                     </span>
                   </button>
 
@@ -1497,11 +1506,11 @@ export default function DashboardIndexPage() {
                   >
                     <AssessmentRoundedIcon sx={{ fontSize: 36, color: '#94a3b8', mb: 1 }} />
                     <h4 style={{ fontSize: '0.98rem', fontWeight: 900, color: '#1e293b', marginBottom: '6px' }}>
-                      {isArabic ? 'لا توجد تقارير طبية مؤخراً' : 'No recent medical reports'}
+                      {isDentist ? (isArabic ? 'لا توجد تقارير أسنان حديثة' : 'No recent dental reports') : (isArabic ? 'لا توجد تقارير طبية مؤخراً' : 'No recent medical reports')}
                     </h4>
                     <Link href={withLang('/patient-reports/new')} className="btn btn-primary" style={{ marginTop: '10px', fontSize: '0.84rem' }}>
                       <AddCircleRoundedIcon sx={{ fontSize: 17 }} />
-                      <span>{isArabic ? 'إنشاء تقرير طبي' : 'Create Report'}</span>
+                      <span>{isDentist ? (isArabic ? 'إنشاء تقرير أسنان' : 'Create Dental Report') : (isArabic ? 'إنشاء تقرير طبي' : 'Create Report')}</span>
                     </Link>
                   </div>
                 ) : (
@@ -1535,7 +1544,9 @@ export default function DashboardIndexPage() {
                               {r.patientName || (isArabic ? 'مريض' : 'Patient')}
                             </div>
                             <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '2px' }}>
-                              {r.title || (isArabic ? 'تقرير طبي' : 'Clinical Report')}
+                              {r.title || (isDentist && (String(r.type).toLowerCase() === 'lab'
+                                ? (isArabic ? 'تقرير معملي' : 'Lab Report')
+                                : (isArabic ? 'تقرير أسنان' : 'Dental Report'))) || (isArabic ? 'تقرير طبي' : 'Clinical Report')}
                             </div>
                           </div>
                         </div>

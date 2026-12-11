@@ -17,7 +17,7 @@ import {
   FormControlLabel,
   CircularProgress,
   Tooltip,
-  Box,
+  Chip,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
@@ -287,55 +287,55 @@ export default function EditHoursDialog({
     onClose && onClose();
   };
 
-  const toolbar = (
-    <Stack
-      direction={isArabic ? 'row-reverse' : 'row'}
-      spacing={1}
-      sx={{ mb: 1 }}
-      justifyContent="flex-start"
-    >
-      <Button
-        size="small"
-        variant="outlined"
-        onClick={() => setAll({ open: true, start: '09:00', end: '17:00' })}
-      >
-        {isArabic ? '٩–٥ لكل الأيام' : '9–5 for all'}
-      </Button>
-      <Button
-        size="small"
-        variant="outlined"
-        onClick={() => setAll({ open: false, start: '09:00', end: '17:00' })}
-      >
-        {isArabic ? 'إغلاق الجميع' : 'Close all'}
-      </Button>
-      <Button
-        size="small"
-        variant="outlined"
-        onClick={() =>
-          setHours((prev) => {
-            const base = prev['sat'];
-            const next = { ...prev };
-            DAY_ORDER.forEach((d) => (next[d] = { ...base }));
-            return next;
-          })
-        }
-      >
-        {isArabic ? 'نسخ من السبت للجميع' : 'Copy Saturday to all'}
-      </Button>
-    </Stack>
-  );
+  const openDays = DAY_ORDER.filter((d) => hours[d].open).length;
+
+  const presets = [
+    {
+      key: 'all9to5',
+      label: isArabic ? '٩–٥ كل الأيام' : '9–5 all days',
+      run: () => setAll({ open: true, start: '09:00', end: '17:00' }),
+    },
+    {
+      key: 'satThu10to8',
+      label: isArabic ? '١٠–٨ السبت–الخميس' : '10–8 Sat–Thu',
+      run: () => setHours(() => DAY_ORDER.reduce((acc, day) => {
+        acc[day] = day === 'fri'
+          ? { open: false, start: '10:00', end: '20:00' }
+          : { open: true, start: '10:00', end: '20:00' };
+        return acc;
+      }, {})),
+    },
+    {
+      key: 'fridayOff',
+      label: isArabic ? 'الجمعة إجازة' : 'Friday off',
+      run: () => setDay('fri', { open: false }),
+    },
+    {
+      key: 'copySaturday',
+      label: isArabic ? 'نسخ السبت للكل' : 'Copy Saturday to all',
+      run: () => setHours((prev) => DAY_ORDER.reduce((acc, day) => {
+        acc[day] = { ...prev.sat };
+        return acc;
+      }, {})),
+    },
+    {
+      key: 'closeAll',
+      label: isArabic ? 'إغلاق الكل' : 'Close all',
+      run: () => setAll({ open: false, start: '09:00', end: '17:00' }),
+    },
+  ];
 
   return (
     <Dialog
       open={open}
       onClose={saving ? undefined : onClose}
       fullWidth
-      maxWidth="md"
+      maxWidth="sm"
       dir={dir}
     >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <Typography variant="h6" fontWeight={800}>
-          {isArabic ? 'تعديل مواعيد العمل' : 'Edit Clinic Hours'}
+          {isArabic ? 'مواعيد عمل العيادة' : 'Clinic working hours'}
         </Typography>
         <IconButton onClick={onClose} disabled={saving} edge="end" aria-label="close">
           <CloseIcon />
@@ -343,102 +343,125 @@ export default function EditHoursDialog({
       </DialogTitle>
 
       <DialogContent dividers sx={{ pt: 2 }}>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          {isArabic
-            ? 'فعّل اليوم وحدد وقت البداية والنهاية. يمكنك نسخ إعدادات يوم لليوم التالي أو تطبيقها على كل الأيام من الشريط العلوي. كما يمكنك تحديد مدة الكشف (بالدقائق) لهذه العيادة.'
-            : 'Enable a day and choose start/end. Use the toolbar to copy or apply to all days. You can also set the appointment duration (minutes) for this clinic.'}
-        </Typography>
+        <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 2, mb: 1.75, bgcolor: 'background.default' }}>
+          <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" alignItems="center">
+            <Chip size="small" color={openDays ? 'success' : 'default'} label={isArabic ? `${openDays} أيام مفتوحة` : `${openDays} open days`} sx={{ fontWeight: 700 }} />
+            <Chip size="small" variant="outlined" label={isArabic ? `${duration} دقيقة للكشف` : `${duration} min / visit`} />
+            <Typography variant="caption" color="text.secondary">
+              {isArabic ? 'اضغط أي وقت لتعديله، أو استخدم قالبًا سريعًا.' : 'Tap any time to edit it, or start from a preset.'}
+            </Typography>
+          </Stack>
+        </Paper>
 
-        {/* Clinic-level appointment duration */}
-        <Box sx={{ mb: 2 }}>
+        <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 0.75 }}>
+          {isArabic ? 'قوالب سريعة' : 'Quick presets'}
+        </Typography>
+        <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" sx={{ mb: 2 }}>
+          {presets.map((preset) => (
+            <Button key={preset.key} size="small" variant="outlined" onClick={preset.run} sx={{ borderRadius: 999, fontWeight: 700 }}>
+              {preset.label}
+            </Button>
+          ))}
+        </Stack>
+
+        <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 0.75 }}>
+          {isArabic ? 'مدة الكشف' : 'Visit duration'}
+        </Typography>
+        <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" alignItems="center" sx={{ mb: 2 }}>
+          {[10, 15, 20, 30, 45, 60].map((mins) => {
+            const active = Number(duration) === mins;
+            return (
+              <Chip
+                key={mins}
+                label={isArabic ? `${mins} د` : `${mins} min`}
+                onClick={() => setDuration(mins)}
+                color={active ? 'primary' : 'default'}
+                variant={active ? 'filled' : 'outlined'}
+                sx={{ fontWeight: 700 }}
+              />
+            );
+          })}
           <TextField
             type="number"
-            label={isArabic ? 'مدة الكشف (بالدقائق)' : 'Appointment Duration (minutes)'}
+            size="small"
+            label={isArabic ? 'مدة مخصّصة' : 'Custom'}
             value={duration}
             onChange={(e) => setDuration(e.target.value)}
             inputProps={{ min: 5, max: 240, step: 5 }}
-            sx={{ width: 260 }}
+            sx={{ width: 130 }}
           />
-        </Box>
+        </Stack>
 
-        {toolbar}
-
-        <Grid container spacing={1.25}>
+        <Grid container spacing={1}>
           {DAY_ORDER.map((d, idx) => {
             const v = hours[d];
             const label = isArabic ? DAY_LABELS[d].ar : DAY_LABELS[d].en;
+            const invalid = v.open && minutes(v.end) <= minutes(v.start);
             return (
-              <Grid item xs={12} key={d}>
-                <Paper
-                  variant="outlined"
-                  sx={{
-                    p: 1.25,
-                    borderRadius: 2,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 1,
-                  }}
-                >
-                  <Box sx={{ minWidth: 140, flexShrink: 0 }}>
+              <Grid size={{ xs: 12 }} key={d}>
+                <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 2, borderColor: invalid ? 'error.main' : 'divider' }}>
+                  <Stack direction={isArabic ? 'row-reverse' : 'row'} alignItems="center" justifyContent="space-between" spacing={1}>
                     <FormControlLabel
+                      sx={{ m: 0 }}
                       control={
                         <Switch
+                          size="small"
                           checked={!!v.open}
                           onChange={(e) => setDay(d, { open: e.target.checked })}
                           inputProps={{ 'aria-label': `${label} open switch` }}
                         />
                       }
-                      label={label}
+                      label={<Typography variant="body2" fontWeight={700}>{label}</Typography>}
                     />
-                  </Box>
-
-                  <Stack
-                    direction={isArabic ? 'row-reverse' : 'row'}
-                    spacing={1}
-                    sx={{ flex: 1, alignItems: 'center' }}
-                  >
-                    <TextField
-                      type="time"
-                      size="small"
-                      label={isArabic ? 'من' : 'From'}
-                      value={v.start}
-                      onChange={(e) => setDay(d, { start: toHHMM(e.target.value) })}
-                      InputLabelProps={{ shrink: true }}
-                      inputProps={{ step: 300 }}
-                      disabled={!v.open}
-                      sx={{ width: 140 }}
-                    />
-                    <TextField
-                      type="time"
-                      size="small"
-                      label={isArabic ? 'إلى' : 'To'}
-                      value={v.end}
-                      onChange={(e) => setDay(d, { end: toHHMM(e.target.value) })}
-                      InputLabelProps={{ shrink: true }}
-                      inputProps={{ step: 300 }}
-                      disabled={!v.open}
-                      sx={{ width: 140 }}
-                    />
-
-                    {v.open && minutes(v.end) <= minutes(v.start) && (
-                      <Typography color="error" variant="caption">
-                        {isArabic ? 'وقت النهاية قبل/يساوي البداية' : 'End is before/equal to start'}
-                      </Typography>
-                    )}
+                    <Stack direction="row" spacing={0.5} alignItems="center">
+                      <Chip
+                        size="small"
+                        variant={v.open ? 'filled' : 'outlined'}
+                        color={v.open ? 'success' : 'default'}
+                        label={v.open ? `${v.start} – ${v.end}` : (isArabic ? 'مغلق' : 'Closed')}
+                        sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
+                      />
+                      {idx < DAY_ORDER.length - 1 && (
+                        <Tooltip title={isArabic ? 'نسخ لليوم التالي وما بعده' : 'Copy to the rest'}>
+                          <span>
+                            <IconButton size="small" onClick={() => copyDown(idx)} aria-label="copy-down">
+                              <ContentCopyIcon fontSize="inherit" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      )}
+                    </Stack>
                   </Stack>
 
-                  {idx < DAY_ORDER.length - 1 && (
-                    <Tooltip title={isArabic ? 'نسخ لليوم التالي وما بعده' : 'Copy to the rest'}>
-                      <span>
-                        <IconButton
-                          size="small"
-                          onClick={() => copyDown(idx)}
-                          aria-label="copy-down"
-                        >
-                          <ContentCopyIcon fontSize="inherit" />
-                        </IconButton>
-                      </span>
-                    </Tooltip>
+                  {v.open && (
+                    <Stack direction={isArabic ? 'row-reverse' : 'row'} spacing={1} sx={{ mt: 1 }}>
+                      <TextField
+                        type="time"
+                        size="small"
+                        fullWidth
+                        label={isArabic ? 'من' : 'From'}
+                        value={v.start}
+                        onChange={(e) => setDay(d, { start: toHHMM(e.target.value) })}
+                        InputLabelProps={{ shrink: true }}
+                        inputProps={{ step: 300 }}
+                      />
+                      <TextField
+                        type="time"
+                        size="small"
+                        fullWidth
+                        label={isArabic ? 'إلى' : 'To'}
+                        value={v.end}
+                        onChange={(e) => setDay(d, { end: toHHMM(e.target.value) })}
+                        InputLabelProps={{ shrink: true }}
+                        inputProps={{ step: 300 }}
+                      />
+                    </Stack>
+                  )}
+
+                  {invalid && (
+                    <Typography color="error" variant="caption" sx={{ display: 'block', mt: 0.5 }}>
+                      {isArabic ? 'وقت النهاية قبل/يساوي البداية' : 'End is before/equal to start'}
+                    </Typography>
                   )}
                 </Paper>
               </Grid>

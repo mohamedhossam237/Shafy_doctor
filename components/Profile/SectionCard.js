@@ -1,54 +1,63 @@
-import { Paper, Stack, Typography, Divider, Box } from "@mui/material";
+'use client';
 
+import { Paper, Stack, Typography, Divider, Box, alpha } from "@mui/material";
+
+/**
+ * One surface style for every profile section. Kept intentionally quiet:
+ * white card, hairline border, soft shadow — no glass gradients that break in
+ * dark mode or on mobile GPUs.
+ */
 export default function SectionCard({ id, icon, title, action, rtl, dense, children, bleedTop }) {
   return (
     <Paper
       id={id}
       elevation={0}
       sx={{
-        p: dense ? 2 : 3,
-        borderRadius: 4,
-        mt: bleedTop ? -2 : 3,
-        border: "1px solid",
-        borderColor: "rgba(255, 255, 255, 0.6)",
-        background: "linear-gradient(135deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.7) 100%)",
-        backdropFilter: "blur(20px)",
-        boxShadow: "0 8px 32px rgba(0,0,0,0.05)",
-        transition: "transform 0.3s ease, box-shadow 0.3s ease",
-        "&:hover": {
-          boxShadow: "0 12px 40px rgba(0,0,0,0.08)",
-        }
+        p: { xs: 2, sm: dense ? 2 : 2.5 },
+        borderRadius: 3,
+        mt: 0,
+        height: '100%',
+        minWidth: 0,
+        border: '1px solid',
+        borderColor: 'divider',
+        bgcolor: 'background.paper',
+        boxShadow: '0 1px 2px rgba(16,24,40,.04)',
+        transition: 'border-color .2s ease, box-shadow .2s ease',
+        '&:hover': { boxShadow: '0 10px 28px -22px rgba(15,23,42,.5)', borderColor: 'action.disabled' },
       }}
     >
       <Stack
         direction={rtl ? "row-reverse" : "row"}
         alignItems="center"
         justifyContent="space-between"
-        spacing={2}
-        sx={{ mb: 2.5 }}
+        spacing={1.5}
+        sx={{ mb: children ? 1.75 : 0 }}
       >
-        <Stack direction="row" spacing={1.5} alignItems="center">
-          <Box
-            sx={{
-              p: 1.2,
-              borderRadius: 2.5,
-              background: "linear-gradient(135deg, #1976d2 0%, #1565c0 100%)",
-              color: "white",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              boxShadow: "0 4px 12px rgba(25, 118, 210, 0.3)",
-            }}
-          >
-            {icon}
-          </Box>
-          <Typography variant="h6" fontWeight={800} color="text.primary">
+        <Stack direction={rtl ? "row-reverse" : "row"} spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+          {icon && (
+            <Box
+              sx={{
+                width: 34,
+                height: 34,
+                borderRadius: 2,
+                flexShrink: 0,
+                display: 'grid',
+                placeItems: 'center',
+                bgcolor: (theme) => alpha(theme.palette.primary.main, 0.08),
+                color: 'primary.main',
+                '& svg': { fontSize: 19 },
+              }}
+            >
+              {icon}
+            </Box>
+          )}
+          <Typography variant="subtitle1" fontWeight={800} sx={{ fontSize: { xs: 15, sm: 16 }, lineHeight: 1.3 }} noWrap>
             {title}
           </Typography>
         </Stack>
         {action}
       </Stack>
-      <Divider sx={{ mb: 2.5, opacity: 0.6 }} />
+      {children && <Divider sx={{ mb: 2, opacity: 0.7 }} />}
       {children}
     </Paper>
   );

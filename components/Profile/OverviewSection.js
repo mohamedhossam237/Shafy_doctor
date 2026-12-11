@@ -35,7 +35,7 @@ export default function OverviewSection({ doctor, isArabic, onEdit }) {
       }
     >
       <Grid container spacing={2}>
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <InfoTile
             icon={<PersonIcon />}
             title={t("Bio", "نبذة")}
@@ -43,7 +43,7 @@ export default function OverviewSection({ doctor, isArabic, onEdit }) {
             rtl={isArabic}
           />
         </Grid>
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <InfoTile
             icon={<SchoolIcon />}
             title={t("Qualifications", "المؤهل العلمي")}
@@ -51,7 +51,7 @@ export default function OverviewSection({ doctor, isArabic, onEdit }) {
             rtl={isArabic}
           />
         </Grid>
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <InfoTile
             icon={<ApartmentIcon />}
             title={t("University", "الجامعة")}
@@ -59,7 +59,7 @@ export default function OverviewSection({ doctor, isArabic, onEdit }) {
             rtl={isArabic}
           />
         </Grid>
-        <Grid item xs={6} md={3}>
+        <Grid size={{ xs: 6, md: 3 }}>
           <InfoTile
             icon={<CalendarMonthIcon />}
             title={t("Graduation Year", "سنة التخرج")}
@@ -67,7 +67,7 @@ export default function OverviewSection({ doctor, isArabic, onEdit }) {
             rtl={isArabic}
           />
         </Grid>
-        <Grid item xs={6} md={3}>
+        <Grid size={{ xs: 6, md: 3 }}>
           <InfoTile
             icon={<WorkIcon />}
             title={t("Experience", "سنوات الخبرة")}
@@ -79,7 +79,7 @@ export default function OverviewSection({ doctor, isArabic, onEdit }) {
             rtl={isArabic}
           />
         </Grid>
-        <Grid item xs={6} md={3}>
+        <Grid size={{ xs: 6, md: 3 }}>
           <InfoTile
             icon={<MonetizationOnIcon />}
             title={t("Checkup Price", "سعر الكشف")}
@@ -91,7 +91,7 @@ export default function OverviewSection({ doctor, isArabic, onEdit }) {
             rtl={isArabic}
           />
         </Grid>
-        <Grid item xs={6} md={3}>
+        <Grid size={{ xs: 6, md: 3 }}>
           <InfoTile
             icon={<PhoneIcon />}
             title={t("Phone", "رقم الهاتف")}
@@ -99,7 +99,7 @@ export default function OverviewSection({ doctor, isArabic, onEdit }) {
             rtl={isArabic}
           />
         </Grid>
-        <Grid item xs={12}>
+        <Grid size={{ xs: 12 }}>
           <InfoTile
             icon={<VerifiedUserIcon />}
             title={t("Profile Completed", "الحساب مكتمل؟")}

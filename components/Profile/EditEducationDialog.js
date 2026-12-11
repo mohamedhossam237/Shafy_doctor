@@ -41,10 +41,10 @@ export default function EditEducationDialog({ open, onClose, isArabic = false, e
       <Stack spacing={1.25}>
         {rows.map((row, i) => (
           <Grid key={i} container spacing={1}>
-            <Grid item xs={12} md={5}><TextField fullWidth label={t('Degree','الدرجة')} value={row.degree} onChange={(e) => update(i, 'degree', e.target.value)} /></Grid>
-            <Grid item xs={12} md={5}><TextField fullWidth label={t('School / Institution','المدرسة / المؤسسة')} value={row.school} onChange={(e) => update(i, 'school', e.target.value)} /></Grid>
-            <Grid item xs={10} md={1.5}><TextField fullWidth label={t('Year','السنة')} value={row.year} onChange={(e) => update(i, 'year', e.target.value)} /></Grid>
-            <Grid item xs={2} md={0.5} sx={{ display: 'flex', alignItems: 'center' }}>
+            <Grid size={{ xs: 12, md: 5 }}><TextField fullWidth label={t('Degree','الدرجة')} value={row.degree} onChange={(e) => update(i, 'degree', e.target.value)} /></Grid>
+            <Grid size={{ xs: 12, md: 5 }}><TextField fullWidth label={t('School / Institution','المدرسة / المؤسسة')} value={row.school} onChange={(e) => update(i, 'school', e.target.value)} /></Grid>
+            <Grid size={{ xs: 10, md: 1.5 }}><TextField fullWidth label={t('Year','السنة')} value={row.year} onChange={(e) => update(i, 'year', e.target.value)} /></Grid>
+            <Grid size={{ xs: 2, md: 0.5 }} sx={{ display: 'flex', alignItems: 'center' }}>
               <IconButton color="error" onClick={() => remove(i)}><DeleteOutlineIcon /></IconButton>
             </Grid>
           </Grid>

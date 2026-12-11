@@ -2,13 +2,12 @@
 
 import * as React from 'react';
 import { Stack, Button, Typography, Alert } from '@mui/material';
-import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import {
   arrayUnion,
   doc,
 } from 'firebase/firestore';
 import { updateDoc } from '@/lib/offlineFirestore';
-import { storage, db } from '@/lib/firebase';
+import { ensureStorage, db } from '@/lib/firebase';
 import { useAuth } from '@/providers/AuthProvider';
 import BaseDialog from './BaseDialog';
 
@@ -29,6 +28,8 @@ export default function UploadPhotosDialog({ open, onClose, isArabic = false, on
     if (!user?.uid) throw new Error('Not signed in');
     if (!files.length) throw new Error(t('Select at least one image','اختر صورة واحدة على الأقل'));
     const urls = [];
+    const storage = await ensureStorage();
+    const { ref: storageRef, uploadBytes, getDownloadURL } = await import('firebase/storage');
     for (const file of files) {
       const path = `doctors/${user.uid}/profile/${Date.now()}_${file.name}`;
       const sref = storageRef(storage, path);

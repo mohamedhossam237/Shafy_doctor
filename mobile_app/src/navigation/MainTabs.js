@@ -5,12 +5,14 @@ import { useTheme } from 'react-native-paper';
 
 import DashboardScreen from '../screens/DashboardScreen';
 import PatientsScreen from '../screens/PatientsScreen';
+import FinanceScreen from '../screens/FinanceScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 
 const Tab = createBottomTabNavigator();
 
 export default function MainTabs() {
   const theme = useTheme();
+  const arabic = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().startsWith('ar');
 
   return (
     <Tab.Navigator
@@ -21,6 +23,8 @@ export default function MainTabs() {
             iconName = focused ? 'home' : 'home-outline';
           } else if (route.name === 'Patients') {
             iconName = focused ? 'account-multiple' : 'account-multiple-outline';
+          } else if (route.name === 'Finance') {
+            iconName = focused ? 'wallet' : 'wallet-outline';
           } else if (route.name === 'Settings') {
             iconName = focused ? 'cog' : 'cog-outline';
           }
@@ -41,6 +45,7 @@ export default function MainTabs() {
     >
       <Tab.Screen name="Home" component={DashboardScreen} />
       <Tab.Screen name="Patients" component={PatientsScreen} />
+      <Tab.Screen name="Finance" component={FinanceScreen} options={{ tabBarLabel: arabic ? 'المالية' : 'Finance' }} />
       <Tab.Screen name="Settings" component={SettingsScreen} />
     </Tab.Navigator>
   );

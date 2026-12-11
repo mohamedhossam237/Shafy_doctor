@@ -3,6 +3,7 @@
 'use client';
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
 import {
   Alert, Box, Button, Chip, CircularProgress, Container, Dialog, DialogActions, DialogContent, DialogTitle,
@@ -44,19 +45,25 @@ import { structureDictation, summarizePatient } from '@/lib/clinic/server';
 import AttachmentsGallery from '@/components/clinic/AttachmentsGallery';
 import DictationButton from '@/components/clinic/DictationButton';
 import QuickRequests from '@/components/clinic/QuickRequests';
-import { EgyptianDrugHelperStrip, EgyptianDrugAlternativesDialog } from '@/components/ai/EgyptianDrugHelper';
-import LabTrendAnalyzer from '@/components/ai/LabTrendAnalyzer';
+import { EgyptianDrugHelperStrip } from '@/components/ai/EgyptianDrugHelper';
 import { dentalNotePrompt } from '@/components/dental/visitPrompts';
-import DentalVisitPanel from '@/components/dental/DentalVisitPanel';
-import DentalCalculatorsDialog from '@/components/dental/DentalCalculatorsDialog';
 import { isDentistProfile, dentalAlerts } from '@/lib/dental';
-import DentalNoteTemplates from '@/components/dental/DentalNoteTemplates';
-import DentalRxPresets from '@/components/dental/DentalRxPresets';
 import StepFlow from '@/components/ui/StepFlow';
 import ClinicalNoteFields from '@/components/clinical/ClinicalNoteFields';
 import { useDentalRecords } from '@/lib/dentalRecords';
-import ClinicalCalculatorsDialog from '@/components/ai/ClinicalCalculatorsDialog';
 import { checkMedicationSafetyWeb } from '@/lib/proactiveAI';
+
+// Panels/dialogs open on demand — keep their JS out of the first visit load.
+const LabTrendAnalyzer = dynamic(() => import('@/components/ai/LabTrendAnalyzer'), { ssr: false });
+const DentalVisitPanel = dynamic(() => import('@/components/dental/DentalVisitPanel'), { ssr: false });
+const DentalCalculatorsDialog = dynamic(() => import('@/components/dental/DentalCalculatorsDialog'), { ssr: false });
+const DentalNoteTemplates = dynamic(() => import('@/components/dental/DentalNoteTemplates'), { ssr: false });
+const DentalRxPresets = dynamic(() => import('@/components/dental/DentalRxPresets'), { ssr: false });
+const ClinicalCalculatorsDialog = dynamic(() => import('@/components/ai/ClinicalCalculatorsDialog'), { ssr: false });
+const EgyptianDrugAlternativesDialog = dynamic(
+  () => import('@/components/ai/EgyptianDrugHelper').then((m) => m.EgyptianDrugAlternativesDialog),
+  { ssr: false }
+);
 import { fetchPatientLabHistory, findLatestCreatinine } from '@/lib/labTrends';
 
 const listText = (v) => (Array.isArray(v) ? v.filter(Boolean).join('، ') : String(v || '').trim());

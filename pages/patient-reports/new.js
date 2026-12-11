@@ -1,6 +1,7 @@
 // /pages/patient-reports/new.js
 'use client';
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 
@@ -24,8 +25,10 @@ import DescriptionRoundedIcon from '@mui/icons-material/DescriptionRounded';
 
 import AppLayout from '@/components/AppLayout';
 import Protected from '@/components/Protected';
-import AddLabReportDialog from '@/components/reports/AddLabReportDialog';
 import DentalToothIcon from '@/components/DentalToothIcon';
+
+// Dialog + its file-upload deps load only when the user opens it.
+const AddLabReportDialog = dynamic(() => import('@/components/reports/AddLabReportDialog'), { ssr: false });
 import { useAuth } from '@/providers/AuthProvider';
 
 export default function NewPatientReportPage() {
@@ -142,8 +145,8 @@ export default function NewPatientReportPage() {
   return (
     <Protected>
       <AppLayout
-        title={t('Create Patient Report', 'إضافة تقرير طبي للمريض')}
-        subtitle={t('Choose clinical prescription or lab diagnostics entry', 'اختر نوع التقرير السريري أو المعملي لبدء الإدخال السريع')}
+        title={isDentist ? t('Create Dental Report', 'إضافة تقرير أسنان') : t('Create Patient Report', 'إضافة تقرير طبي للمريض')}
+        subtitle={isDentist ? t('Choose a dental report or lab report', 'اختر تقرير أسنان أو تقرير معملي') : t('Choose clinical prescription or lab diagnostics entry', 'اختر نوع التقرير السريري أو المعملي لبدء الإدخال السريع')}
       >
         <Box dir={isArabic ? 'rtl' : 'ltr'} sx={{ textAlign: isArabic ? 'right' : 'left' }}>
           <Container maxWidth="lg" disableGutters>
@@ -174,7 +177,7 @@ export default function NewPatientReportPage() {
                   </div>
                   <Box>
                     <Typography variant="h4" fontWeight={900} sx={{ color: '#ffffff', fontSize: { xs: '1.35rem', md: '1.7rem' } }}>
-                      {t('Add a New Medical Report', 'إنشاء تقرير طبي جديد')}
+                      {isDentist ? t('Add a New Dental Report', 'إنشاء تقرير أسنان جديد') : t('Add a New Medical Report', 'إنشاء تقرير طبي جديد')}
                     </Typography>
                     <Typography variant="body2" sx={{ color: '#dbeafe', mt: 0.4, fontWeight: 600 }}>
                       {t('Select report type to launch the fast clinical entry workspace', 'اختر نوع التقرير لفتح مساحة الإدخال السريع')}

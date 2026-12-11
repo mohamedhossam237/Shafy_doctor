@@ -70,37 +70,37 @@ export default function EditOverviewDialog({ open, onClose, isArabic = false, do
       isArabic={isArabic}
     >
       <Grid container spacing={1.25}>
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <TextField label={t('Bio (English)', 'نبذة (إنجليزي)')} value={form.bio_en} onChange={onChange('bio_en')} multiline minRows={3} fullWidth />
         </Grid>
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <TextField label={t('Bio (Arabic)', 'نبذة (عربي)')} value={form.bio_ar} onChange={onChange('bio_ar')} multiline minRows={3} fullWidth />
         </Grid>
 
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <TextField label={t('Qualifications (English)', 'المؤهل (إنجليزي)')} value={form.qualifications_en} onChange={onChange('qualifications_en')} fullWidth />
         </Grid>
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <TextField label={t('Qualifications (Arabic)', 'المؤهل (عربي)')} value={form.qualifications_ar} onChange={onChange('qualifications_ar')} fullWidth />
         </Grid>
 
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <TextField label={t('University (English)', 'الجامعة (إنجليزي)')} value={form.university_en} onChange={onChange('university_en')} fullWidth />
         </Grid>
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <TextField label={t('University (Arabic)', 'الجامعة (عربي)')} value={form.university_ar} onChange={onChange('university_ar')} fullWidth />
         </Grid>
 
-        <Grid item xs={6} md={3}>
+        <Grid size={{ xs: 6, md: 3 }}>
           <TextField label={t('Graduation Year', 'سنة التخرج')} value={form.graduationYear} onChange={onChange('graduationYear')} fullWidth />
         </Grid>
-        <Grid item xs={6} md={3}>
+        <Grid size={{ xs: 6, md: 3 }}>
           <TextField type="number" label={t('Experience (years)', 'سنوات الخبرة')} value={form.experienceYears} onChange={onChange('experienceYears')} fullWidth />
         </Grid>
-        <Grid item xs={6} md={3}>
+        <Grid size={{ xs: 6, md: 3 }}>
           <TextField type="number" label={t('Checkup Price', 'سعر الكشف')} value={form.checkupPrice} onChange={onChange('checkupPrice')} fullWidth />
         </Grid>
-        <Grid item xs={6} md={3}>
+        <Grid size={{ xs: 6, md: 3 }}>
           <TextField label={t('Phone', 'الهاتف')} value={form.phone} onChange={onChange('phone')} fullWidth />
         </Grid>
       </Grid>

@@ -322,7 +322,7 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
             py: { xs: 2, md: 4 },
             direction: isAr ? 'rtl' : 'ltr',
             textAlign: isAr ? 'right' : 'left',
-            fontFamily: isAr ? 'Cairo, sans-serif' : undefined,
+            fontFamily: isAr ? 'var(--font-cairo), sans-serif' : undefined,
           }}
         >
           {/* Header */}

@@ -376,22 +376,81 @@ export function financeAgingRows(report, arabic) {
   return buckets.map((label, index) => [labelOf(label, arabic), report.aging[index]]);
 }
 
+// Two years keeps the "365-day view + previous 365-day comparison" exact while
+// still avoiding a full-history scan for long-running clinics.
+export const FINANCE_LOOKBACK_DAYS = 730;
+
+const ymdDaysAgo = (days) => dateKey(new Date(Date.now() - days * 86400000));
+
+// Firestore reports a missing composite index as failed-precondition.
+const isIndexError = (error) => error?.code === 'failed-precondition'
+  || /requires an index|create.*index/i.test(String(error?.message || ''));
+
 // Pass the host SDK so each app uses its own Firebase instance and version.
-export async function loadFinanceData(db, doctorUid, { collection, doc, getDocFromServer, getDocsFromServer, query, where }) {
-  const fetchRows = (name, field, ...filters) => getDocsFromServer(query(collection(db, name), where(field, '==', doctorUid), ...filters))
-    .then((result) => result.docs.map((item) => ({ ...item.data(), id: item.id })));
-  const [appointments, expenses, doctor, dental] = await Promise.all([
+//
+// Reads are cache-aware (`getDocs`): when the persistent Firestore cache
+// already holds the records the SDK answers from IndexedDB in a few
+// milliseconds. Records are also limited to a rolling window (default two
+// years) so the first visit no longer streams the clinic's whole history.
+// Pass `{ serverFirst: true }` (Refresh) to force a server read, and
+// `{ lookbackDays: 0 }` to load all history.
+export async function loadFinanceData(
+  db,
+  doctorUid,
+  { collection, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, query, where },
+  options = {},
+) {
+  const serverFirst = options.serverFirst === true;
+  const lookbackDays = options.lookbackDays === undefined
+    ? FINANCE_LOOKBACK_DAYS
+    : Math.max(0, Number(options.lookbackDays) || 0);
+  const windowStart = lookbackDays > 0 ? ymdDaysAgo(lookbackDays) : null;
+  const readRows = serverFirst
+    ? getDocsFromServer
+    : (getDocs || getDocsFromServer);
+  const readDoc = serverFirst
+    ? getDocFromServer
+    : (getDoc || getDocFromServer);
+
+  // Returns { rows, windowed }. If the composite index for
+  // (doctor field + date range) is not deployed, we transparently fall back
+  // to the previous unbounded query so nothing breaks.
+  const fetchRows = async (name, field, filters = [], windowField = 'date') => {
+    const read = async (constraints) => {
+      const result = await readRows(query(collection(db, name), ...constraints));
+      return result.docs.map((item) => ({ ...item.data(), id: item.id }));
+    };
+    const base = [where(field, '==', doctorUid), ...filters];
+    if (!windowStart || !windowField) return { rows: await read(base), windowed: false };
+    try {
+      return { rows: await read([...base, where(windowField, '>=', windowStart)]), windowed: true };
+    } catch (error) {
+      console.warn(
+        `[finance] windowed ${name} query unavailable (${error?.code || 'error'}); loading full history instead.`,
+        isIndexError(error) ? 'Deploy the composite index to enable the fast path.' : error,
+      );
+      return { rows: await read(base), windowed: false };
+    }
+  };
+
+  const [appointmentGroups, expenses, doctor, dental] = await Promise.all([
     Promise.all(['doctorId', 'doctorUID', 'doctorID'].map((field) => fetchRows('appointments', field))),
-    fetchRows('expenses', 'doctorUid').then((rows) => ({ rows, available: true }), () => ({ rows: [], available: false })),
-    getDocFromServer(doc(db, 'doctors', doctorUid)).then((result) => result.data(), () => null),
-    fetchRows('dentalRecords', 'doctorUID', where('kind', 'in', Object.keys(dentalTypes)))
-      .then((rows) => ({ rows, available: true }), () => ({ rows: [], available: false })),
+    fetchRows('expenses', 'doctorUid', [], 'date')
+      .then((result) => ({ ...result, available: true }), () => ({ rows: [], available: false, windowed: false })),
+    readDoc(doc(db, 'doctors', doctorUid)).then((result) => result.data(), () => null),
+    fetchRows('dentalRecords', 'doctorUID', [where('kind', 'in', Object.keys(dentalTypes))], 'createdAt')
+      .then((result) => ({ ...result, available: true }), () => ({ rows: [], available: false, windowed: false })),
   ]);
-  const unique = [...new Map(appointments.flat().map((row) => [row.id, row])).values()];
+
+  const unique = [...new Map(appointmentGroups.flatMap((group) => group.rows).map((row) => [row.id, row])).values()];
+  const appointmentsWindowed = appointmentGroups.length > 0 && appointmentGroups.every((group) => group.windowed);
+
   return {
     data: prepareFinanceData(unique, expenses.rows, doctor?.clinics, dental.rows),
     expensesAvailable: expenses.available,
     dentalUnavailable: !dental.available && (doctor?.isDentist || doctor?.practiceType === 'dental'
       || unique.some((row) => row.procedure)),
+    windowStart: appointmentsWindowed ? windowStart : null,
+    lookbackDays,
   };
 }

@@ -57,7 +57,7 @@ export function FunnelBars({ steps = [], rtl = true, dropLabels = true }) {
   const top = steps[0]?.value || 0;
   const theme = useTheme();
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       {steps.map((step, index) => {
         const ratio = top ? step.value / top : 0;
         const rate = top ? Math.round((step.value / top) * 100) : 0;
@@ -66,27 +66,33 @@ export function FunnelBars({ steps = [], rtl = true, dropLabels = true }) {
         const dropPct = before && before.value ? Math.round((drop / before.value) * 100) : 0;
         return (
           <Box key={step.key || step.label}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: 0.5, flexDirection: rtl ? 'row-reverse' : 'row', gap: 1 }}>
-              <Typography variant="body2" fontWeight={700}>{step.label}</Typography>
-              <Stack direction="row" spacing={1} alignItems="baseline">
-                {dropLabels && before && (
-                  <Typography
-                    variant="caption"
-                    fontWeight={800}
-                    color={dropPct >= 20 ? 'error.main' : dropPct > 0 ? 'warning.main' : 'success.main'}
-                    title={rtl ? 'المتسرب من الخطوة السابقة' : 'Lost from the previous step'}
-                  >
-                    {drop > 0 ? `−${drop.toLocaleString('en-US')} (${dropPct}%)` : '0%'}
-                  </Typography>
-                )}
-                <Typography variant="caption" color="text.secondary">
-                  {step.value.toLocaleString('en-US')} · {rate}%
-                </Typography>
-              </Stack>
-            </Box>
-            <Box sx={{ height: 12, borderRadius: 999, bgcolor: theme.palette.action.hover, overflow: 'hidden', display: 'flex', justifyContent: rtl ? 'flex-end' : 'flex-start' }}>
+            <Stack direction={rtl ? 'row-reverse' : 'row'} justifyContent="space-between" alignItems="baseline" spacing={1}>
+              <Typography variant="body2" fontWeight={800} noWrap>{step.label}</Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                <Box component="span" sx={{ fontWeight: 800, color: 'text.primary' }}>{step.value.toLocaleString('en-US')}</Box>
+                {` · ${rate}%`}
+              </Typography>
+            </Stack>
+            <Box sx={{ height: 10, borderRadius: 999, bgcolor: theme.palette.action.hover, overflow: 'hidden', display: 'flex', justifyContent: rtl ? 'flex-end' : 'flex-start', mt: 0.5 }}>
               <Box sx={{ width: `${Math.max(ratio * 100, step.value ? 3 : 0)}%`, height: '100%', borderRadius: 999, bgcolor: step.color, transition: 'width .4s ease' }} />
             </Box>
+            {dropLabels && before && (
+              <Typography
+                variant="caption"
+                sx={{
+                  display: 'block',
+                  mt: 0.25,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: dropPct >= 20 ? 'error.main' : dropPct > 0 ? 'warning.main' : 'success.main',
+                  textAlign: rtl ? 'right' : 'left',
+                }}
+              >
+                {drop > 0
+                  ? `${rtl ? 'تسريب' : 'leak'} −${drop.toLocaleString('en-US')} (${dropPct}%)`
+                  : (rtl ? 'لا يوجد تسريب' : 'no leak')}
+              </Typography>
+            )}
           </Box>
         );
       })}
@@ -98,7 +104,7 @@ export function Heatmap({ matrix = [], hours = [], dayLabels = [], rtl = true, o
   const max = Math.max(1, ...matrix.flat().map((n) => Number(n) || 0));
   const order = rtl ? [...matrix.keys()].reverse() : [...matrix.keys()];
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 360 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: { xs: 520, sm: 420 } }}>
       <Box sx={{ display: 'grid', gridTemplateColumns: `56px repeat(${hours.length}, 1fr)`, gap: '3px', alignItems: 'center' }}>
         <Box />
         {hours.map((hour) => (
@@ -127,7 +133,7 @@ export function Heatmap({ matrix = [], hours = [], dayLabels = [], rtl = true, o
                   height: 22,
                   p: 0,
                   border: 0,
-                  borderRadius: 1,
+                  borderRadius: '3px',
                   bgcolor: value ? `rgba(25, 118, 210, ${alpha})` : 'action.hover',
                   cursor: onCellClick ? 'pointer' : 'default',
                   transition: 'transform .15s ease, background-color .2s ease',

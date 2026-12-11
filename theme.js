@@ -1,7 +1,8 @@
 // /theme.js
 import { createTheme, alpha } from '@mui/material/styles';
 
-const FONT_STACK = "'Cairo', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif";
+// next/font injects these variables on :root (see pages/_app.js).
+const FONT_STACK = "var(--font-cairo), var(--font-jakarta), system-ui, -apple-system, sans-serif";
 
 function buildTheme(dental = false) {
   const primary = dental ? '#0e7490' : '#2563eb';

@@ -9,6 +9,7 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 import AppLayout from '@/components/AppLayout';
 import DentalToothIcon from '@/components/DentalToothIcon';
+import SectionCard, { EmptyState } from '@/components/ui/SectionCard';
 import { db } from '@/lib/firebase';
 import { DENTAL_MODULES, dentalRecordTime, labelOf, OPEN_STATUSES, STATUS_COLORS, todayKey } from '@/lib/dental';
 import { useDentalRecords } from '@/lib/dentalRecords';
@@ -176,36 +177,27 @@ export default function DentalCasesPage() {
             <Button component={Link} href={{ pathname: '/dental/procedures', query: { lang } }}>{t('كتالوج الإجراءات', 'Procedure catalog')}</Button>
           </Stack>
 
-          <Paper variant="outlined" sx={{ p: 2, borderRadius: 4 }}>
-            <Stack spacing={1.5}>
-              <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} gap={1}>
-                <Box>
-                  <Typography variant="h6" fontWeight={800}>
-                    {t(`كل المرضى (${patients.length})`, `All patients (${patients.length})`)}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {t(`${withDentalFile} منهم عندهم ملف أسنان — دوس على المريض تفتح ملفه أو تكتب تقرير.`,
-                      `${withDentalFile} of them have a dental file — open a file or write a report.`)}
-                  </Typography>
-                </Box>
+          <SectionCard
+            dense
+            title={t(`كل المرضى (${patients.length})`, `All patients (${patients.length})`)}
+            subtitle={t(`${withDentalFile} منهم عندهم ملف أسنان`, `${withDentalFile} have a dental file`)}
+            actions={(
                 <TextField
                   size="small"
                   value={search}
                   onChange={(event) => { setSearch(event.target.value); setVisibleCount(PAGE_SIZE); }}
-                  placeholder={t('ابحث بالاسم أو الموبايل', 'Search name or phone')}
+                  label={t('ابحث بالاسم أو الموبايل', 'Search name or phone')}
                   InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment> }}
-                  sx={{ minWidth: { sm: 300 } }}
+                  sx={{ width: { xs: '100%', sm: 300 } }}
                 />
-              </Stack>
-
+            )}
+          >
               {patientsLoading && <LinearProgress />}
               {patientsError && <Alert severity="warning">{t('تعذر تحميل قائمة المرضى.', 'Could not load the patient list.')}</Alert>}
               {!patientsLoading && !patientsError && filteredPatients.length === 0 && (
-                <Typography color="text.secondary">
-                  {search
+                <EmptyState title={search.trim()
                     ? t('مفيش نتائج مطابقة للبحث.', 'No patients match your search.')
-                    : t('لسه مفيش مرضى مسجلين على حسابك.', 'No patients are registered on your account yet.')}
-                </Typography>
+                    : t('لسه مفيش مرضى مسجلين على حسابك.', 'No patients are registered on your account yet.')} />
               )}
               {shownPatients.length > 0 && (
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, gap: 1.5 }}>
@@ -218,8 +210,7 @@ export default function DentalCasesPage() {
                     `Show more (${filteredPatients.length - shownPatients.length})`)}
                 </Button>
               )}
-            </Stack>
-          </Paper>
+          </SectionCard>
 
           <Stack spacing={1.5}>
             <Typography variant="h6" fontWeight={800}>{t('الحالات المفتوحة', 'Open cases')}</Typography>
@@ -232,10 +223,9 @@ export default function DentalCasesPage() {
               const cases = rows.filter((row) => row.patientID && row.kind === key && OPEN_STATUSES[key].includes(row.status))
                 .sort((a, b) => String(a[dateKey] || '9999').localeCompare(String(b[dateKey] || '9999')));
               return (
-                <Paper variant="outlined" key={key} sx={{ p: 2, borderRadius: 4 }}>
+                <SectionCard dense key={key} title={`${t(ar, en)} (${cases.length})`}>
                   <Stack spacing={1}>
-                    <Typography variant="h6" fontWeight={800}>{t(ar, en)} ({cases.length})</Typography>
-                    {cases.length === 0 && <Typography color="text.secondary">{t('لا توجد حالات مفتوحة.', 'No open cases.')}</Typography>}
+                    {cases.length === 0 && <EmptyState title={t('لا توجد حالات مفتوحة.', 'No open cases.')} />}
                     {cases.map((row) => (
                       <Stack key={row.id} direction={{ xs: 'column', sm: 'row' }} gap={1} alignItems={{ sm: 'center' }} sx={{ p: 1.25, bgcolor: 'action.hover', borderRadius: 2 }}>
                         <Stack flex={1}>
@@ -250,7 +240,7 @@ export default function DentalCasesPage() {
                       </Stack>
                     ))}
                   </Stack>
-                </Paper>
+                </SectionCard>
               );
             })}
           </Stack>

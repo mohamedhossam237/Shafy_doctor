@@ -26,7 +26,7 @@ import { db } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
 import UpdatePatientDialog from './UpdatePatientDialog';
 
-export default function PatientCard({ patient, isArabic, onDeleted, onUpdated, unseen = 0 }) {
+function PatientCard({ patient, isArabic, onDeleted, onUpdated, unseen = 0 }) {
   const [anchorEl, setAnchorEl] = React.useState(null);
   const [openEdit, setOpenEdit] = React.useState(false);
   const menuOpen = Boolean(anchorEl);
@@ -120,6 +120,10 @@ export default function PatientCard({ patient, isArabic, onDeleted, onUpdated, u
             height: '100%',
             minWidth: 0,
             overflow: 'hidden',
+            // Skip layout/paint for cards outside the viewport (big win when a
+            // clinic has hundreds of patients).
+            contentVisibility: 'auto',
+            containIntrinsicSize: 'auto 150px',
           }}
         >
           {/* Top Row: Avatar + Name/Phone + Actions */}
@@ -296,3 +300,5 @@ export default function PatientCard({ patient, isArabic, onDeleted, onUpdated, u
     </>
   );
 }
+
+export default React.memo(PatientCard);

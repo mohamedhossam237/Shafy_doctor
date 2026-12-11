@@ -13,7 +13,7 @@ import {
 } from '@mui/material';
 import DescriptionIcon from '@mui/icons-material/Description';
 
-export default function ReportsHeader({ isArabic, totalCount, tab, onTabChange }) {
+export default function ReportsHeader({ isArabic, isDentist, totalCount, tab, onTabChange }) {
   return (
     <Paper
       elevation={0}
@@ -37,7 +37,7 @@ export default function ReportsHeader({ isArabic, totalCount, tab, onTabChange }
             <DescriptionIcon />
           </Avatar>
           <Typography variant="h6" fontWeight={800} noWrap>
-            {isArabic ? 'تقارير اليوم' : "Today's Reports"}
+            {isDentist ? (isArabic ? 'تقارير الأسنان اليوم' : "Today's Dental Reports") : (isArabic ? 'تقارير اليوم' : "Today's Reports")}
           </Typography>
         </Stack>
 

@@ -45,14 +45,13 @@ import {
   where,
   doc,
   serverTimestamp,
-  getDoc,
 } from 'firebase/firestore';
 import { updateDoc } from '@/lib/offlineFirestore';
 import { dentalBookingLabel, getAppointmentTypeInfo, getTodayEgyptDate } from '@/lib/appointmentUtils';
 import { subscribeDayAppointments, queueOf, QUEUE_INFO, isPaid, minutesSince, toYMD } from '@/lib/clinic/queue';
 import { toDayKey } from '@/lib/dates';
 import globalCache, { readSessionCache, writeSessionCache } from '@/lib/cache';
-import { readDesktopRecords } from '@/lib/desktopFirestoreBackup';
+import { loadDoctorProfile } from '@/lib/doctorProfile';
 
 /* ---------------- utils ---------------- */
 
@@ -94,9 +93,11 @@ function isToday(d) {
   return formatted === today;
 }
 
+const TIME_FORMATTER = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+
 function formatTime(d) {
   if (!d) return '—';
-  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(d);
+  return TIME_FORMATTER.format(d);
 }
 
 // Build Date object from either shape:
@@ -736,9 +737,9 @@ export default function AppointmentsPage() {
     if (!user?.uid) return;
     (async () => {
       try {
-        const snap = await getDoc(doc(db, 'doctors', user.uid));
-        if (snap.exists()) {
-          const data = snap.data();
+        // Shared cached profile: normally zero extra Firestore reads.
+        const data = await loadDoctorProfile(user.uid);
+        if (data) {
           const arr = sanitizeClinics(data?.clinics);
           setClinics(arr);
           // keep selectedClinicId if still present; else reset to 'all'
@@ -819,6 +820,8 @@ export default function AppointmentsPage() {
         });
         // Desktop app offline with a cold Firestore cache: use the local SQLite copy.
         if (map.size === 0 && !navigator.onLine) {
+          // Desktop-only fallback: load the local SQLite helper on demand.
+          const { readDesktopRecords } = await import('@/lib/desktopFirestoreBackup');
           const localRows = await readDesktopRecords(user.uid, ['appointments-uid', 'appointments-id']);
           if (cancelled) return;
           (localRows || []).forEach((row) => map.set(row.id, row));

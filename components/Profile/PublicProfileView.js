@@ -25,7 +25,7 @@ const DEFAULT_PRIVACY = { services: true, clinics: true, hours: true, reviews: t
 
 function Section({ icon, title, children, action }) {
   return (
-    <Paper elevation={0} sx={{ p: 2.25, borderRadius: 4, border: '1px solid', borderColor: 'divider', mb: 1.5 }}>
+    <Paper elevation={0} sx={{ p: { xs: 2, sm: 2.25 }, borderRadius: 3, border: '1px solid', borderColor: 'divider', mb: 1.5, bgcolor: 'background.paper' }}>
       <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1.5 }}>
         <Box sx={{ color: 'primary.main', display: 'flex' }}>{icon}</Box>
         <Typography variant="subtitle1" fontWeight={900} sx={{ flex: 1 }}>{title}</Typography>
@@ -63,7 +63,7 @@ export default function PublicProfileView({ doctor, isArabic = true, t = (en, ar
 
   return (
     <Box dir={isArabic ? 'rtl' : 'ltr'} sx={{ textAlign: isArabic ? 'right' : 'left' }}>
-      <Paper elevation={0} sx={{ borderRadius: 4, overflow: 'hidden', border: '1px solid', borderColor: 'divider', mb: 1.5 }}>
+      <Paper elevation={0} sx={{ borderRadius: 3, overflow: 'hidden', border: '1px solid', borderColor: 'divider', mb: 1.5, bgcolor: 'background.paper' }}>
         <Box sx={{ height: compact ? 92 : 116, background: 'linear-gradient(120deg, #0d47a1, #1976d2 55%, #26a69a)' }} />
         <Box sx={{ px: 2.25, pb: 2 }}>
           <Stack direction={isArabic ? 'row-reverse' : 'row'} spacing={2} alignItems="flex-end" sx={{ mt: -4 }}>

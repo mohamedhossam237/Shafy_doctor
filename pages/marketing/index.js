@@ -56,7 +56,7 @@ import dynamic from 'next/dynamic';
 import Protected from '@/components/Protected';
 import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/providers/AuthProvider';
-import { db, storage } from '@/lib/firebase';
+import { db, ensureStorage } from '@/lib/firebase';
 
 const AddArticleDialog = dynamic(() => import('@/components/blogs/AddArticleDialog'), {
   ssr: false,
@@ -76,7 +76,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { addDoc, updateDoc, deleteDoc } from '@/lib/offlineFirestore';
-import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
+
 
 const ARTICLE_COLLECTION = 'articles';
 
@@ -500,6 +500,8 @@ export default function MarketingPage() {
     setUploadingImage(true);
     try {
       const path = `marketing/infographics/${user.uid}/${Date.now()}_${file.name}`;
+      const storage = await ensureStorage();
+      const { ref: storageRef, uploadBytes, getDownloadURL } = await import('firebase/storage');
       const sref = storageRef(storage, path);
       await uploadBytes(sref, file);
       const url = await getDownloadURL(sref);
@@ -668,7 +670,7 @@ export default function MarketingPage() {
             bgcolor: 'background.default',
             pb: 4,
             direction: isAr ? 'rtl' : 'ltr',
-            fontFamily: isAr ? 'Cairo, sans-serif' : undefined,
+            fontFamily: isAr ? 'var(--font-cairo), sans-serif' : undefined,
           }}
         >
           <Container maxWidth="lg" sx={{ py: 4 }}>

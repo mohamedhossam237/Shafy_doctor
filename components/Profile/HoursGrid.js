@@ -27,7 +27,7 @@ export default function HoursGrid({ hours = {}, rtl }) {
       {days.map((d) => {
         const v = hours?.[d.k];
         return (
-          <Grid item xs={6} sm={4} key={d.k}>
+          <Grid size={{ xs: 6, sm: 4 }} key={d.k}>
             <Paper variant="outlined" sx={{ p: 1, borderRadius: 2, textAlign: rtl ? 'right' : 'left', height: '100%' }}>
               <Typography variant="caption" color="text.secondary" fontWeight={800}>
                 {rtl ? d.ar : d.en}

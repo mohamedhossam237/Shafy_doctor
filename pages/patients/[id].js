@@ -1,6 +1,7 @@
 // /pages/patients/[id].jsx
 'use client';
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import {
@@ -29,7 +30,12 @@ import PrintIcon from '@mui/icons-material/Print';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import TagIcon from '@mui/icons-material/Tag';
 import HealthInfoSection from '@/components/patients/HealthInfoSection';
-import MedicalFileIntake from '@/components/patients/MedicalFileIntake';
+
+// Heavy, interaction-only widgets: keep them out of the route's initial JS.
+const MedicalFileIntake = dynamic(() => import('@/components/patients/MedicalFileIntake'), {
+  ssr: false,
+  loading: () => <Box sx={{ height: 96 }} />,
+});
 
 import Protected from '@/components/Protected';
 import AppLayout from '@/components/AppLayout';
@@ -47,16 +53,18 @@ import {
 import { updateDoc } from '@/lib/offlineFirestore';
 import { useAuth } from '@/providers/AuthProvider';
 import DentalPatientSummary from '@/components/dental/DentalPatientSummary';
-import DentalCalculatorsDialog from '@/components/dental/DentalCalculatorsDialog';
 import { dentalAlerts } from '@/lib/dental';
-import AddLabReportDialog from '@/components/reports/AddLabReportDialog';
+
+const DentalCalculatorsDialog = dynamic(() => import('@/components/dental/DentalCalculatorsDialog'), { ssr: false });
+const AddLabReportDialog = dynamic(() => import('@/components/reports/AddLabReportDialog'), { ssr: false });
 import { getAppointmentTypeInfo } from '@/lib/appointmentUtils';
 import AttachmentsGallery from '@/components/clinic/AttachmentsGallery';
 import { followUpInfo } from '@/lib/clinic/followUps';
 import CalculateRoundedIcon from '@mui/icons-material/CalculateRounded';
-import LabTrendAnalyzer from '@/components/ai/LabTrendAnalyzer';
-import ClinicalCalculatorsDialog from '@/components/ai/ClinicalCalculatorsDialog';
 import { fetchPatientLabHistory, findLatestCreatinine } from '@/lib/labTrends';
+
+const LabTrendAnalyzer = dynamic(() => import('@/components/ai/LabTrendAnalyzer'), { ssr: false });
+const ClinicalCalculatorsDialog = dynamic(() => import('@/components/ai/ClinicalCalculatorsDialog'), { ssr: false });
 
 /* ---------------- utils ---------------- */
 function toDate(val) {

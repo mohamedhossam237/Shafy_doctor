@@ -3,7 +3,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { storage } from '@/lib/firebase';
+import { ensureStorage } from '@/lib/firebase';
 import arabicReshaper from 'arabic-persian-reshaper';
 import bidi from 'bidi-js';
 
@@ -201,6 +201,7 @@ export default class ReportPDFManager {
 
   async upload(pdf, reportId) {
     const blob = pdf.output('blob');
+    const storage = await ensureStorage();
     const sRef = storageRef(storage, `reports/${reportId}.pdf`);
     await uploadBytes(sRef, blob);
     const url = await getDownloadURL(sRef);

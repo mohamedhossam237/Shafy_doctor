@@ -3,30 +3,31 @@ import * as React from 'react';
 import { useRouter } from 'next/router';
 import { useAuth } from '@/providers/AuthProvider';
 import { db } from '@/lib/firebase';
-import { doc, getDoc, getDocs, query, collection, where, limit as qLimit } from 'firebase/firestore';
+import { collection, getDocs, query, where, limit as qLimit } from 'firebase/firestore';
 import { Box, CircularProgress, Typography } from '@mui/material';
 import globalCache, { readSessionCache, writeSessionCache } from '@/lib/cache';
+import { peekDoctorProfile, loadDoctorProfile, cacheDoctorProfile } from '@/lib/doctorProfile';
 
 // Deduplicate concurrent auth guard checks for the same UID
 const inFlightVerify = new Map();
 
 async function verifyDoctorUid(uid, email) {
-  if (inFlightVerify.has(uid)) {
-    return inFlightVerify.get(uid);
-  }
+  // Already loaded by AuthProvider/dashboard/profile helpers?
+  const cached = peekDoctorProfile(uid);
+  if (cached) return { ok: true, profile: cached };
+
+  if (inFlightVerify.has(uid)) return inFlightVerify.get(uid);
 
   const promise = (async () => {
-    const byUid = await getDoc(doc(db, 'doctors', uid));
-    if (byUid.exists()) {
-      return { ok: true, profile: { _uid: uid, ...byUid.data() } };
-    }
+    const profile = await loadDoctorProfile(uid);
+    if (profile) return { ok: true, profile };
 
     if (email) {
       const snap = await getDocs(
         query(collection(db, 'doctors'), where('email', '==', email), qLimit(1))
       );
       if (!snap.empty) {
-        return { ok: true, profile: { _uid: uid, ...snap.docs[0].data() } };
+        return { ok: true, profile: cacheDoctorProfile(uid, snap.docs[0].data()) };
       }
     }
 
@@ -49,26 +50,23 @@ export default function DoctorRouteGuard({ children }) {
   const isAlreadyVerified = React.useMemo(() => {
     if (!user?.uid) return false;
     if (globalCache.authorizedUid === user.uid) return true;
+    const cachedProfile = peekDoctorProfile(user.uid);
+    if (cachedProfile) {
+      globalCache.authorizedUid = user.uid;
+      return true;
+    }
     const cachedAuth = readSessionCache(`auth_ok_${user.uid}`, 30 * 60 * 1000);
     if (cachedAuth?.ok) {
       globalCache.authorizedUid = user.uid;
-      if (cachedAuth.profile && !globalCache.doctorProfile) {
-        globalCache.doctorProfile = cachedAuth.profile;
-      }
+      // Repopulate the profile cache if the guard is the first consumer.
+      loadDoctorProfile(user.uid).catch(() => {});
       return true;
     }
     return false;
   }, [user?.uid]);
 
-  const [authorized, setAuthorized] = React.useState(isAlreadyVerified);
-  const [guardLoading, setGuardLoading] = React.useState(!isAlreadyVerified);
-
-  React.useEffect(() => {
-    if (isAlreadyVerified) {
-      setAuthorized(true);
-      setGuardLoading(false);
-    }
-  }, [isAlreadyVerified]);
+  const [authorized, setAuthorized] = React.useState(false);
+  const [guardLoading, setGuardLoading] = React.useState(false);
 
   React.useEffect(() => {
     if (authLoading) return;
@@ -82,7 +80,7 @@ export default function DoctorRouteGuard({ children }) {
     }
 
     // Already verified for this session: zero network wait & zero loading flash!
-    if (globalCache.authorizedUid === user.uid) {
+    if (isAlreadyVerified || globalCache.authorizedUid === user.uid) {
       setAuthorized(true);
       setGuardLoading(false);
       return;
@@ -100,10 +98,8 @@ export default function DoctorRouteGuard({ children }) {
         if (!cancelled) {
           if (result.ok) {
             globalCache.authorizedUid = uid;
-            if (result.profile) {
-              globalCache.doctorProfile = result.profile;
-            }
-            writeSessionCache(`auth_ok_${uid}`, { ok: true, profile: result.profile });
+            if (result.profile) cacheDoctorProfile(uid, result.profile);
+            writeSessionCache(`auth_ok_${uid}`, { ok: true });
             setAuthorized(true);
           } else {
             globalCache.clear();
@@ -129,9 +125,13 @@ export default function DoctorRouteGuard({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [user?.uid, user?.email, authLoading]);
+  }, [user?.uid, user?.email, authLoading, isAlreadyVerified]);
 
-  if (authLoading || (user && guardLoading && !authorized)) {
+  // Derive the first paint instead of waiting for an effect, so a cached
+  // session never flashes the full-screen loader.
+  const authorizedNow = authorized || isAlreadyVerified;
+
+  if (authLoading || (user && guardLoading && !authorizedNow)) {
     return (
       <Box
         className="shafy-canvas"
@@ -168,7 +168,7 @@ export default function DoctorRouteGuard({ children }) {
     );
   }
 
-  if (!authorized) return null;
+  if (!authorizedNow) return null;
 
   return <>{children}</>;
 }

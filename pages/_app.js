@@ -2,13 +2,37 @@
 import * as React from 'react';
 import Head from 'next/head';
 import Router from 'next/router';
+import dynamic from 'next/dynamic';
 import PropTypes from 'prop-types';
 import { AppCacheProvider } from '@mui/material-nextjs/v14-pagesRouter';
 import { ThemeProvider, CssBaseline } from '@mui/material';
+import { Cairo, Plus_Jakarta_Sans } from 'next/font/google';
 import theme from '@/theme';
 import AuthProvider from '@/providers/AuthProvider';
-import DesktopSyncStatus from '@/components/DesktopSyncStatus';
 import '@/styles/globals.css';
+
+// Self-hosted by next/font: removes the render-blocking request to
+// fonts.googleapis.com and the extra connection to fonts.gstatic.com.
+const cairo = Cairo({
+  subsets: ['arabic', 'latin'],
+  weight: ['400', '500', '600', '700', '800', '900'],
+  display: 'swap',
+  variable: '--font-cairo',
+  fallback: ['system-ui', 'sans-serif'],
+});
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  display: 'swap',
+  variable: '--font-jakarta',
+  fallback: ['system-ui', 'sans-serif'],
+});
+
+// Desktop-only badge: not needed for first paint, and it pulls in extra MUI
+// components + offline helpers. Load it after hydration.
+const DesktopSyncStatus = dynamic(() => import('@/components/DesktopSyncStatus'), {
+  ssr: false,
+});
 
 function RouteProgressBar() {
   const [progress, setProgress] = React.useState(0);
@@ -90,6 +114,12 @@ export default function MyApp(props) {
         <meta name="application-name" content="Shafy Doctor" />
         <meta name="msapplication-TileImage" content="/logo.ico" />
         <meta name="msapplication-TileColor" content="#1d4ed8" />
+
+        <style
+          dangerouslySetInnerHTML={{
+            __html: `:root{--font-cairo:${cairo.style.fontFamily};--font-jakarta:${jakarta.style.fontFamily};}`,
+          }}
+        />
       </Head>
 
       <ThemeProvider theme={theme}>
