@@ -333,6 +333,12 @@ export default function PatientDetailsPage() {
   // external lab results
   const [xLabLoading, setXLabLoading] = React.useState(true);
   const [xLabResults, setXLabResults] = React.useState([]);
+  const [externalLabLink, setExternalLabLink] = React.useState('');
+  const [externalLabLinkError, setExternalLabLinkError] = React.useState(false);
+  React.useEffect(() => {
+    setExternalLabLink('');
+    setExternalLabLinkError(false);
+  }, [id]);
 
   // unified profile editor
   const [editAllOpen, setEditAllOpen] = React.useState(false);
@@ -702,6 +708,27 @@ export default function PatientDetailsPage() {
       }
     })();
   }, [user, id]);
+
+  const openSharedLabResult = (event) => {
+    event.preventDefault();
+    let url;
+    try {
+      url = new URL(externalLabLink.trim());
+    } catch {
+      setExternalLabLinkError(true);
+      return;
+    }
+    const portalOrigin = process.env.NEXT_PUBLIC_SHAFY_LAB_ORIGIN || 'https://shafy-lab.vercel.app';
+    if (url.origin !== portalOrigin || url.username || url.password || url.pathname !== '/visit-followup' || !/^#[a-f0-9]{48}$/.test(url.hash)) {
+      setExternalLabLinkError(true);
+      return;
+    }
+    const shared = new URL('/visit-followup', portalOrigin);
+    shared.searchParams.set('lang', isArabic ? 'ar' : 'en');
+    shared.hash = url.hash;
+    window.open(shared.href, '_blank', 'noopener,noreferrer');
+    setExternalLabLink('');
+  };
 
   // -------- external lab_results: by patientId or patientPhone ----------
   const fetchExternalLabs = React.useCallback(async (p) => {
@@ -2277,6 +2304,25 @@ export default function PatientDetailsPage() {
                     <Typography variant="h6" fontWeight={900} sx={{ mb: 2.5 }}>
                       {label('External Lab Integration', 'نتائج المعامل الخارجية')}
                     </Typography>
+
+                    <Stack component="form" onSubmit={openSharedLabResult} spacing={1.5} sx={{ mb: 3 }}>
+                      <TextField
+                        label={label('Private lab result link', 'رابط نتيجة المعمل الخاص')}
+                        value={externalLabLink}
+                        autoComplete="off"
+                        error={externalLabLinkError}
+                        onChange={(event) => {
+                          setExternalLabLink(event.target.value);
+                          setExternalLabLinkError(false);
+                        }}
+                        helperText={externalLabLinkError
+                          ? label('Enter a valid Shafy Lab visit link.', 'أدخل رابط متابعة صالح من شافي لاب.')
+                          : label('Paste the visit link shared by the patient or laboratory.', 'الصق رابط الزيارة اللي شاركه معاك المريض أو المعمل.')}
+                      />
+                      <Button type="submit" variant="outlined" disabled={!externalLabLink.trim()} sx={{ alignSelf: 'flex-start' }}>
+                        {label('Open shared results', 'افتح النتائج المشاركة')}
+                      </Button>
+                    </Stack>
 
                     <Box sx={{ borderRadius: '16px', overflowX: 'auto', border: '1px solid #e2e8f0', bgcolor: '#ffffff' }}>
                       {xLabLoading ? (
