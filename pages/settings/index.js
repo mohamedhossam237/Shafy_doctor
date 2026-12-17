@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
-  Alert, Box, Container, Paper, Stack, Typography, Switch, FormControlLabel, Divider, Button
+  Alert, Box, Container, Paper, Stack, Typography, MenuItem, TextField, Switch, FormControlLabel, Divider, Button
 } from '@mui/material';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import { doc, updateDoc } from 'firebase/firestore';
@@ -14,10 +14,12 @@ import DentalToothIcon from '@/components/DentalToothIcon';
 import Protected from '@/components/Protected';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/providers/AuthProvider';
+import { SPECIALTIES, SPECIALTY_KEYS } from '@/lib/specialties';
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { user, doctorUid, isDentist, updateProfile } = useAuth();
+  const { user, doctorUid, isDentist, specialtyKey, updateProfile } = useAuth();
+  const practiceValue = isDentist ? 'dental' : (specialtyKey || 'general');
   const [savingPractice, setSavingPractice] = React.useState(false);
   const [practiceStatus, setPracticeStatus] = React.useState(null);
   const [isArabic, setIsArabic] = React.useState(true);
@@ -31,11 +33,12 @@ export default function SettingsPage() {
   const label = React.useCallback((en, ar) => (isArabic ? ar : en), [isArabic]);
   const uid = doctorUid || user?.uid;
 
-  async function savePracticeType(dental) {
+  async function savePracticeType(type) {
+    const dental = type === 'dental';
     if (!uid || savingPractice) return;
     setSavingPractice(true);
     setPracticeStatus(null);
-    const patch = { practiceType: dental ? 'dental' : 'general', isDentist: dental };
+    const patch = { practiceType: type, isDentist: dental };
     try {
       await updateDoc(doc(db, 'doctors', uid), patch);
       updateProfile(patch);
@@ -61,12 +64,22 @@ export default function SettingsPage() {
                 <Typography variant="h6" component="h2">
                   {label('Practice type', 'نوع العيادة')}
                 </Typography>
-                <FormControlLabel
-                  control={<Switch checked={isDentist} disabled={!uid || savingPractice} onChange={(_, checked) => savePracticeType(checked)} />}
-                  label={label('Dental practice', 'عيادة أسنان')}
-                />
+                <TextField
+                  select
+                  size="small"
+                  value={practiceValue}
+                  disabled={!uid || savingPractice}
+                  onChange={(e) => savePracticeType(e.target.value)}
+                  label={label('Specialty workspace', 'مساحة عمل التخصص')}
+                >
+                  <MenuItem value="general">{label('General practice', 'عيادة عامة')}</MenuItem>
+                  <MenuItem value="dental">{label('Dental practice', 'عيادة أسنان')}</MenuItem>
+                  {SPECIALTY_KEYS.map((key) => (
+                    <MenuItem key={key} value={key}>{label(SPECIALTIES[key].en, SPECIALTIES[key].ar)}</MenuItem>
+                  ))}
+                </TextField>
                 <Typography variant="body2" color="text.secondary">
-                  {label('Enable the dental workspace, treatment charts, and procedure pricing.', 'فعّل مساحة حالات الأسنان ومخططات العلاج وأسعار الإجراءات.')}
+                  {label('Tailors the visit screen, report templates, prescription presets and colours to your specialty.', 'يخصص شاشة الكشف وقوالب التقارير والروشتات الجاهزة والألوان حسب تخصصك.')}
                 </Typography>
                 {practiceStatus && (
                   <Alert severity={practiceStatus}>

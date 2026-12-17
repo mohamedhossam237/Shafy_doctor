@@ -53,6 +53,8 @@ import {
 import { updateDoc } from '@/lib/offlineFirestore';
 import { useAuth } from '@/providers/AuthProvider';
 import DentalPatientSummary from '@/components/dental/DentalPatientSummary';
+import SpecialtyPatientSummary from '@/components/specialty/SpecialtyPatientSummary';
+import { getSpecialty } from '@/lib/specialties';
 import { dentalAlerts } from '@/lib/dental';
 
 const DentalCalculatorsDialog = dynamic(() => import('@/components/dental/DentalCalculatorsDialog'), { ssr: false });
@@ -285,7 +287,8 @@ export default function PatientDetailsPage() {
   const router = useRouter();
   const { id } = router.query;
   const isArabic = router?.query?.lang === 'ar' || router?.query?.ar === '1';
-  const { user, doctorUid, isDentist } = useAuth();
+  const { user, doctorUid, isDentist, specialtyKey } = useAuth();
+  const specialty = getSpecialty(specialtyKey);
 
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
@@ -1342,6 +1345,7 @@ export default function PatientDetailsPage() {
               </div>
 
               {isDentist && <DentalPatientSummary patientId={patient.id} doctorUid={doctorUid} isArabic={isArabic} router={router} />}
+              {specialty && <SpecialtyPatientSummary spec={specialty} patientId={patient.id} doctorUid={doctorUid} isArabic={isArabic} />}
 
               {isDentist && dentalAlerts(patient).map((alert) => (
                 <Alert

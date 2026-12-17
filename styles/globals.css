@@ -992,3 +992,122 @@ a {
     transition: none;
   }
 }
+
+/* Specialty workspaces (cardiology / ophthalmology / internal) — same variable contract as .shafy-dental */
+.shafy-spec-cardiology {
+  --brand-50: #fff1f2;
+  --brand-100: #ffe4e6;
+  --brand-200: #fecdd3;
+  --brand-300: #fda4af;
+  --brand-400: #fb7185;
+  --brand-500: #f43f5e;
+  --brand-600: #be123c;
+  --brand-700: #9f1239;
+  --brand-800: #881337;
+  --brand-900: #4c0519;
+  --brand-950: #2b0610;
+  --brand-rgb: 190, 18, 60;
+  --sky-500: #e11d48;
+  --indigo-600: #e11d48;
+  --canvas-bg: #fdf5f6;
+  --dental-surface-dark: #3b0a18;
+  --dental-surface: #5c1128;
+  --dental-surface-active: #7f1d35;
+  --dental-hero-gradient: linear-gradient(135deg, var(--dental-surface-dark) 0%, var(--dental-surface) 48%, var(--dental-surface-active) 100%);
+  --hero-highlight-rgb: 251, 113, 133;
+  --hero-highlight-opacity: 0.12;
+  --hero-glow-rgb: 244, 63, 94;
+  --hero-glow-opacity: 0.10;
+  --hero-orb-rgb: 253, 164, 175;
+  --hero-orb-opacity: 0.08;
+  --hero-shadow-rgb: 159, 18, 57;
+  background: var(--canvas-bg);
+}
+.shafy-spec-cardiology .workspace-sidebar {
+  --sidebar-bg: var(--dental-surface-dark);
+  --sidebar-edge: var(--dental-surface);
+  --sidebar-text: #ffe4e8;
+  --sidebar-muted: #e3b4bd;
+  --sidebar-line: rgba(254, 205, 211, 0.17);
+  --sidebar-hover: rgba(253, 164, 175, 0.11);
+  --sidebar-current: var(--dental-surface-active);
+  --sidebar-accent: #fda4af;
+}
+.shafy-spec-ophthalmology {
+  --brand-50: #f0f9ff;
+  --brand-100: #e0f2fe;
+  --brand-200: #bae6fd;
+  --brand-300: #7dd3fc;
+  --brand-400: #38bdf8;
+  --brand-500: #0ea5e9;
+  --brand-600: #0369a1;
+  --brand-700: #075985;
+  --brand-800: #0c4a6e;
+  --brand-900: #082f49;
+  --brand-950: #04283d;
+  --brand-rgb: 3, 105, 161;
+  --sky-500: #0284c7;
+  --indigo-600: #0284c7;
+  --canvas-bg: #f3f9fd;
+  --dental-surface-dark: #0b2a40;
+  --dental-surface: #103f5e;
+  --dental-surface-active: #175a82;
+  --dental-hero-gradient: linear-gradient(135deg, var(--dental-surface-dark) 0%, var(--dental-surface) 48%, var(--dental-surface-active) 100%);
+  --hero-highlight-rgb: 56, 189, 248;
+  --hero-highlight-opacity: 0.12;
+  --hero-glow-rgb: 14, 165, 233;
+  --hero-glow-opacity: 0.10;
+  --hero-orb-rgb: 125, 211, 252;
+  --hero-orb-opacity: 0.08;
+  --hero-shadow-rgb: 7, 89, 133;
+  background: var(--canvas-bg);
+}
+.shafy-spec-ophthalmology .workspace-sidebar {
+  --sidebar-bg: var(--dental-surface-dark);
+  --sidebar-edge: var(--dental-surface);
+  --sidebar-text: #e0f2fe;
+  --sidebar-muted: #a9cbe0;
+  --sidebar-line: rgba(186, 230, 253, 0.17);
+  --sidebar-hover: rgba(125, 211, 252, 0.11);
+  --sidebar-current: var(--dental-surface-active);
+  --sidebar-accent: #7dd3fc;
+}
+.shafy-spec-internal {
+  --brand-50: #eef2ff;
+  --brand-100: #e0e7ff;
+  --brand-200: #c7d2fe;
+  --brand-300: #a5b4fc;
+  --brand-400: #818cf8;
+  --brand-500: #6366f1;
+  --brand-600: #4338ca;
+  --brand-700: #3730a3;
+  --brand-800: #312e81;
+  --brand-900: #1e1b4b;
+  --brand-950: #13112f;
+  --brand-rgb: 67, 56, 202;
+  --sky-500: #6366f1;
+  --indigo-600: #6366f1;
+  --canvas-bg: #f5f6fe;
+  --dental-surface-dark: #1c1a45;
+  --dental-surface: #2a2763;
+  --dental-surface-active: #3b3790;
+  --dental-hero-gradient: linear-gradient(135deg, var(--dental-surface-dark) 0%, var(--dental-surface) 48%, var(--dental-surface-active) 100%);
+  --hero-highlight-rgb: 129, 140, 248;
+  --hero-highlight-opacity: 0.12;
+  --hero-glow-rgb: 99, 102, 241;
+  --hero-glow-opacity: 0.10;
+  --hero-orb-rgb: 165, 180, 252;
+  --hero-orb-opacity: 0.08;
+  --hero-shadow-rgb: 55, 48, 163;
+  background: var(--canvas-bg);
+}
+.shafy-spec-internal .workspace-sidebar {
+  --sidebar-bg: var(--dental-surface-dark);
+  --sidebar-edge: var(--dental-surface);
+  --sidebar-text: #e4e8ff;
+  --sidebar-muted: #b4bbe6;
+  --sidebar-line: rgba(199, 210, 254, 0.17);
+  --sidebar-hover: rgba(165, 180, 252, 0.11);
+  --sidebar-current: var(--dental-surface-active);
+  --sidebar-accent: #a5b4fc;
+}

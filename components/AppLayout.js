@@ -30,7 +30,8 @@ import { useUnreadCounts } from '@/hooks/useUnreadCounts';
 import { useAuth } from '@/providers/AuthProvider';
 import globalCache from '@/lib/cache';
 import { peekDoctorProfile, loadDoctorProfile } from '@/lib/doctorProfile';
-import theme, { dentalTheme } from '@/theme';
+import theme, { dentalTheme, specialtyThemes } from '@/theme';
+import { getSpecialty } from '@/lib/specialties';
 
 function isActivePath(pathname, href) {
   if (!pathname) return false;
@@ -153,7 +154,8 @@ export default function AppLayout({
   showBackOnMobile = false,
 }) {
   const router = useRouter();
-  const { user, signOut, isDentist, profile } = useAuth();
+  const { user, signOut, isDentist, specialtyKey, profile } = useAuth();
+  const specialty = getSpecialty(specialtyKey);
   const pathname = (router?.asPath || '/').split('?')[0] || '/';
   const liveUnread = useUnreadCounts();
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -282,7 +284,9 @@ export default function AppLayout({
   const resolvedSubtitle = subtitle ?? matchedMeta.subtitle;
   const brandName = isDentist
     ? (isArabic ? 'شافي لأطباء الأسنان' : 'Shafy Dental')
-    : (isArabic ? 'شافي للطبيب' : 'Shafy Doctor');
+    : specialty
+      ? (isArabic ? specialty.brandAr : specialty.brandEn)
+      : (isArabic ? 'شافي للطبيب' : 'Shafy Doctor');
   const patientNav = isDentist
     ? { label: isArabic ? 'الحالات' : 'Cases', href: '/dental/cases', icon: DentalToothIcon }
     : { label: isArabic ? 'سجلات المرضى' : 'Patients Roster', href: '/patients', icon: PeopleAltRoundedIcon };
@@ -314,11 +318,13 @@ export default function AppLayout({
           : doctorProfile.specialty_en || doctorProfile.clinicName_en || doctorProfile.specialty) ||
         (isDentist
           ? (isArabic ? 'عيادة الأسنان' : 'Dental Clinic')
-          : (isArabic ? 'عيادة شافي الطبية' : 'Shafy Medical Clinic'))
+          : specialty
+            ? (isArabic ? specialty.clinicAr : specialty.clinicEn)
+            : (isArabic ? 'عيادة شافي الطبية' : 'Shafy Medical Clinic'))
       );
     }
     return isArabic ? 'عيادة شافي الطبية' : 'Shafy Medical Clinic';
-  }, [doctorProfile, isArabic, isDentist]);
+  }, [doctorProfile, isArabic, isDentist, specialty]);
 
   const doctorAvatarUrl =
     doctorProfile?.profileImage ||
@@ -355,7 +361,7 @@ export default function AppLayout({
   const LayoutContent = (
     <Box
       dir={isArabic ? 'rtl' : 'ltr'}
-      className={`shafy-shell shafy-canvas${compact ? ' shafy-sidebar-compact' : ''}${isDentist ? ' shafy-dental' : ''}`}
+      className={`shafy-shell shafy-canvas${compact ? ' shafy-sidebar-compact' : ''}${isDentist ? ' shafy-dental' : ''}${specialty ? ` shafy-spec-${specialty.key}` : ''}`}
       sx={{ textAlign: isArabic ? 'right' : 'left' }}
     >
       <Head>
@@ -607,7 +613,7 @@ export default function AppLayout({
 
   return (
     <DoctorRouteGuard>
-      <ThemeProvider theme={isDentist ? dentalTheme : theme}>{LayoutContent}</ThemeProvider>
+      <ThemeProvider theme={isDentist ? dentalTheme : (specialty ? specialtyThemes[specialty.key] : theme)}>{LayoutContent}</ThemeProvider>
     </DoctorRouteGuard>
   );
 }

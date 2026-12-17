@@ -5,6 +5,7 @@ import { auth, googleProvider } from '@/lib/firebase';
 import globalCache from '@/lib/cache';
 import { peekDoctorProfile, loadDoctorProfile } from '@/lib/doctorProfile';
 import { isDentistProfile } from '@/lib/dental';
+import { detectSpecialty } from '@/lib/specialties';
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -17,6 +18,7 @@ const AuthCtx = createContext({
   profile: null,
   doctorUid: null,
   isDentist: false,
+  specialtyKey: null,
   loading: true,
   emailLogin: async (_e, _p) => {},
   googleLogin: async () => {},
@@ -84,6 +86,7 @@ export default function AuthProvider({ children }) {
   }, [uid]);
 
   const isDentist = useMemo(() => isDentistProfile(profile), [profile]);
+  const specialtyKey = useMemo(() => (isDentist ? null : detectSpecialty(profile)), [profile, isDentist]);
 
   const value = useMemo(
     () => ({
@@ -91,13 +94,14 @@ export default function AuthProvider({ children }) {
       profile,
       doctorUid,
       isDentist,
+      specialtyKey,
       loading,
       emailLogin: (email, pass) => signInWithEmailAndPassword(auth, email, pass),
       googleLogin: () => signInWithPopup(auth, googleProvider),
       signOut: () => fbSignOut(auth),
       updateProfile: (patch) => setProfile((p) => ({ ...(p || {}), ...patch })),
     }),
-    [user, profile, doctorUid, isDentist, loading]
+    [user, profile, doctorUid, isDentist, specialtyKey, loading]
   );
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;

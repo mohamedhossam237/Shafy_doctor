@@ -22,6 +22,7 @@ import Autocomplete from '@mui/material/Autocomplete';
 import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/providers/AuthProvider';
 import { isDentistProfile } from '@/lib/dental';
+import { detectSpecialty, SPECIALTIES, SPECIALTY_KEYS } from '@/lib/specialties';
 import { db } from '@/lib/firebase';
 import {
   doc,
@@ -74,6 +75,7 @@ export default function DoctorDetailsPage() {
     phone: '',
     specialtyAr: '',
     isDentist: false,            // NEW: dentist flag
+    practiceType: 'general',     // 'general' | 'dental' | 'cardiology' | 'ophthalmology' | 'internal'
   });
 
   const [images, setImages] = React.useState([]);
@@ -159,6 +161,7 @@ export default function DoctorDetailsPage() {
         phone: d.phone || '',
         specialtyAr: d.specialty_ar || d.specialtyAr || '',
         isDentist: isDentistProfile(d),
+        practiceType: isDentistProfile(d) ? 'dental' : (detectSpecialty(d) || 'general'),
       }));
 
       setImages(Array.isArray(d.profileImages) ? d.profileImages.filter(Boolean) : []);
@@ -450,8 +453,8 @@ export default function DoctorDetailsPage() {
         phone: String(form.phone || '').trim(),
 
         // Dentist flag
-        isDentist: form.isDentist === true,
-        practiceType: form.isDentist === true ? 'dental' : 'general',
+        isDentist: form.practiceType === 'dental',
+        practiceType: form.practiceType || 'general',
 
         subspecialties: subs_ar_list,
         subspecialties_detail: subs_detail,
@@ -767,13 +770,16 @@ export default function DoctorDetailsPage() {
               <TextField
                 select
                 label="نوع العيادة / التخصص الدقيق"
-                value={form.isDentist ? 'dental' : 'general'}
-                onChange={(e) => setForm((f) => ({ ...f, isDentist: e.target.value === 'dental' }))}
+                value={form.practiceType || 'general'}
+                onChange={(e) => setForm((f) => ({ ...f, practiceType: e.target.value, isDentist: e.target.value === 'dental' }))}
                 fullWidth
-                helperText="اختر 'عيادة أسنان' إذا كنت طبيب أسنان لإظهار ميزات مخطط الأسنان"
+                helperText="يفعّل مساحة العمل المخصصة لتخصصك (شاشة الكشف، القوالب، الروشتات، الألوان)"
               >
                 <MenuItem value="general">عيادة عامة (General)</MenuItem>
                 <MenuItem value="dental">عيادة أسنان (Dental)</MenuItem>
+                {SPECIALTY_KEYS.map((key) => (
+                  <MenuItem key={key} value={key}>{SPECIALTIES[key].ar} ({SPECIALTIES[key].en})</MenuItem>
+                ))}
               </TextField>
             </Grid>
           </Grid>

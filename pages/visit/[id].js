@@ -48,6 +48,7 @@ import QuickRequests from '@/components/clinic/QuickRequests';
 import { EgyptianDrugHelperStrip } from '@/components/ai/EgyptianDrugHelper';
 import { dentalNotePrompt } from '@/components/dental/visitPrompts';
 import { isDentistProfile, dentalAlerts } from '@/lib/dental';
+import { detectSpecialty, getSpecialty, specialtyVisits, medAlerts } from '@/lib/specialties';
 import StepFlow from '@/components/ui/StepFlow';
 import ClinicalNoteFields from '@/components/clinical/ClinicalNoteFields';
 import { useDentalRecords } from '@/lib/dentalRecords';
@@ -55,8 +56,11 @@ import { checkMedicationSafetyWeb } from '@/lib/proactiveAI';
 
 // Panels/dialogs open on demand — keep their JS out of the first visit load.
 const LabTrendAnalyzer = dynamic(() => import('@/components/ai/LabTrendAnalyzer'), { ssr: false });
+const DentalCasePanel = dynamic(() => import('@/components/dental/DentalCasePanel'), { ssr: false });
 const DentalVisitPanel = dynamic(() => import('@/components/dental/DentalVisitPanel'), { ssr: false });
 const DentalCalculatorsDialog = dynamic(() => import('@/components/dental/DentalCalculatorsDialog'), { ssr: false });
+const SpecialtyVisitPanel = dynamic(() => import('@/components/specialty/SpecialtyVisitPanel'), { ssr: false });
+const SpecialtyPresets = dynamic(() => import('@/components/specialty/SpecialtyPresets'), { ssr: false });
 const DentalNoteTemplates = dynamic(() => import('@/components/dental/DentalNoteTemplates'), { ssr: false });
 const DentalRxPresets = dynamic(() => import('@/components/dental/DentalRxPresets'), { ssr: false });
 const ClinicalCalculatorsDialog = dynamic(() => import('@/components/ai/ClinicalCalculatorsDialog'), { ssr: false });
@@ -130,7 +134,13 @@ export default function VisitPage() {
   const [patient, setPatient] = React.useState(null);
   const [doctor, setDoctor] = React.useState(null);
   const [history, setHistory] = React.useState([]);
-  const dentist = isDentistProfile(doctor) && !!uid && appt?.id === appointmentId && [appt?.doctorId, appt?.doctorUID, appt?.doctorUid].includes(uid);
+  const ownsAppt = !!uid && appt?.id === appointmentId && [appt?.doctorId, appt?.doctorUID, appt?.doctorUid].includes(uid);
+  const dentist = isDentistProfile(doctor) && ownsAppt;
+  const spec = !dentist && ownsAppt ? getSpecialty(detectSpecialty(doctor)) : null;
+  const prevVisit = React.useMemo(() => {
+    const last = spec ? specialtyVisits(history, spec.key, uid)[0] : null;
+    return last ? { values: last.specialtyData.values, date: last.date } : null;
+  }, [history, spec, uid]);
   const [reports, setReports] = React.useState([]);
   const [, tick] = React.useState(0);
 
@@ -150,6 +160,7 @@ export default function VisitPage() {
       ]
     : [
         { key: 'report', label: t('التقرير', 'Report') },
+        ...(spec ? [{ key: 'specialty', label: t(spec.panelAr, spec.panelEn) }] : []),
         { key: 'vitals', label: t('العلامات', 'Vitals') },
         { key: 'follow', label: t('المتابعة', 'Follow-up') },
       ];
@@ -724,8 +735,67 @@ export default function VisitPage() {
               isArabic={isArabic}
               sticky={false}
             />
+            {dentist && activeStep === 'dental' && patientId && (
+              <DentalCasePanel
+                key={appt.id}
+                patientId={patientId}
+                patientName={patient?.name || patient?.name_ar || appt.patientName || ''}
+                doctorUid={uid}
+                doctor={doctor}
+                isArabic={isArabic}
+                appointmentId={appt.id}
+                appointment={appt}
+                editable
+                onInsert={(field, text) => {
+                  const target = field === 'procedures' ? 'plan' : field;
+                  setForm((f) => ({ ...f, [target]: f[target] ? `${f[target]}\n${text}` : text }));
+                  setDirty(true);
+                }}
+              />
+            )}
             {dentist && activeStep === 'dental' && dental.error && <Typography color="error">{t('تعذر تحميل سجل الأسنان','Could not load dental records')}</Typography>}
             {dentist && activeStep === 'dental' && patient?.id === patientId && !dental.loading && !dental.error && <DentalVisitPanel key={appointmentId} doctor={doctor} doctorUid={uid} patient={patient} patientId={patientId} appointment={appt} rows={dental.rows} onProceduresChange={() => setDirty(true)} isArabic={isArabic}/>}
+            {spec && (
+              <Box hidden={activeStep !== 'specialty'} sx={{ display: activeStep === 'specialty' ? 'block' : 'none' }}>
+              <SpecialtyVisitPanel
+                key={`${appt.id}:${spec.key}`}
+                spec={spec}
+                isArabic={isArabic}
+                weight={vitals.weight || patient?.weight}
+                initialValues={appt.specialtyData?.key === spec.key ? appt.specialtyData.values : undefined}
+                previous={prevVisit}
+                patientName={patient?.name || patient?.name_ar || appt.patientName || ''}
+                doctorName={doctor?.name_ar || doctor?.name_en || ''}
+                onSave={async (values) => {
+                  try {
+                    await updateDoc(doc(db, 'appointments', appt.id), { specialtyData: { key: spec.key, values, updatedAt: serverTimestamp() } });
+                  } catch {
+                    notify(t('تعذر حفظ بيانات الفحص', 'Could not save the exam data'));
+                  }
+                }}
+                onInsert={(field, text) => {
+                  if (!text) return;
+                  if (field === 'tests') setTests((x) => [x, text].filter(Boolean).join('، '));
+                  else setForm((f) => ({ ...f, findings: f.findings ? `${f.findings}\n${text}` : text }));
+                  setDirty(true);
+                }}
+              />
+              </Box>
+            )}
+            {spec && <Card hidden={activeStep !== 'report'} title={t(`قوالب ${spec.panelAr}`, `${spec.panelEn} templates`)}>
+              <SpecialtyPresets
+                spec={spec}
+                isArabic={isArabic}
+                activeKey={noteTemplate?.key}
+                onApply={(template) => {
+                  const written = Object.values(form).some(value => String(value || '').trim());
+                  if (written && !window.confirm(t('هيتم استبدال اللي مكتوب في التقرير. تكمل؟','This replaces the text already written in the report. Continue?'))) return;
+                  setForm({ complaint: template.complaint, findings: template.findings, diagnosis: template.diagnosis, plan: template.plan });
+                  setNoteTemplate(template);
+                  setDirty(true);
+                }}
+              />
+            </Card>}
             {dentist && <Card hidden={activeStep !== 'report'} title={t('قوالب تقارير الأسنان','Dental note templates')}>
               <DentalNoteTemplates
                 isArabic={isArabic}
@@ -820,6 +890,24 @@ export default function VisitPage() {
                 <MedicationIcon sx={{ color: '#16a34a' }} fontSize="small" />
                 <Typography fontWeight={900}>{t('الأدوية', 'Medications')}</Typography>
               </Stack>
+              {spec && (
+                <Box sx={{ mb: 1.5 }}>
+                  <SpecialtyPresets
+                    spec={spec}
+                    kind="rx"
+                    isArabic={isArabic}
+                    dense
+                    onApply={(preset) => {
+                      if (meds.some(m => m.name.trim()) && !window.confirm(t('هيتم استبدال الأدوية المكتوبة. تكمل؟','This replaces the medications already added. Continue?'))) return;
+                      setMeds(preset.meds.map(med => ({ ...EMPTY_MED, ...med })));
+                      setSendRx(false); setDirty(true);
+                    }}
+                  />
+                </Box>
+              )}
+              {spec && medAlerts(meds, { conditions: [listText(patient?.conditions), listText(patient?.chronicDiseases)].join(' '), creatinine: latestCreatinine }, isArabic).map((a) => (
+                <Alert key={a.text} severity={a.level} sx={{ mb: 1, borderRadius: 2.5, py: 0 }}>{a.text}</Alert>
+              ))}
               {dentist && <Stack spacing={1}>
                 <DentalRxPresets
                   isArabic={isArabic}
@@ -945,10 +1033,16 @@ export default function VisitPage() {
                 </Stack>
               ) : (
                 <>
+                  {spec && noteTemplate?.followDays && (
+                    <Alert severity="info" sx={{ mb: 1, borderRadius: 2.5, py: 0 }}>
+                      {t(`المتابعة المقترحة لهذه الحالة: بعد ${noteTemplate.followDays} يوم`, `Suggested follow-up for this case: in ${noteTemplate.followDays} days`)}
+                    </Alert>
+                  )}
                   <Stack direction="row" flexWrap="wrap" gap={1}>
                     {REBOOK.map((r) => (
                       <Chip
                         key={r.days} clickable onClick={() => loadSlots(r.days)}
+                        icon={spec && noteTemplate?.followDays && r.days === REBOOK.reduce((b, x) => (Math.abs(x.days - noteTemplate.followDays) < Math.abs(b.days - noteTemplate.followDays) ? x : b)).days ? <AutoAwesomeIcon fontSize="small" /> : undefined}
                         label={t(`بعد ${r.ar}`, `In ${r.en}`)}
                         color={rebookDays === r.days ? 'primary' : 'default'}
                         variant={rebookDays === r.days ? 'filled' : 'outlined'}

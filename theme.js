@@ -4,24 +4,34 @@ import { createTheme, alpha } from '@mui/material/styles';
 // next/font injects these variables on :root (see pages/_app.js).
 const FONT_STACK = "var(--font-cairo), var(--font-jakarta), system-ui, -apple-system, sans-serif";
 
-function buildTheme(dental = false) {
-  const primary = dental ? '#0e7490' : '#2563eb';
-  const primaryDark = dental ? '#0f766e' : '#1d4ed8';
-  const primaryDeep = dental ? '#134e4a' : '#1e40af';
-  const primaryBorder = dental ? '#5eead4' : '#93c5fd';
+const PALETTES = {
+  default: { primary: '#2563eb', dark: '#1d4ed8', deep: '#1e40af', border: '#93c5fd', light: '#eff6ff', sec: '#0ea5e9', secLight: '#e0f2fe', secDark: '#0369a1' },
+  dental: { primary: '#0e7490', dark: '#0f766e', deep: '#134e4a', border: '#5eead4', light: '#ecfeff', sec: '#0d9488', secLight: '#ccfbf1', secDark: '#115e59' },
+  cardiology: { primary: '#be123c', dark: '#9f1239', deep: '#881337', border: '#fda4af', light: '#fff1f2', sec: '#e11d48', secLight: '#ffe4e6', secDark: '#9f1239' },
+  ophthalmology: { primary: '#0369a1', dark: '#075985', deep: '#0c4a6e', border: '#7dd3fc', light: '#f0f9ff', sec: '#0284c7', secLight: '#e0f2fe', secDark: '#075985' },
+  internal: { primary: '#4338ca', dark: '#3730a3', deep: '#312e81', border: '#a5b4fc', light: '#eef2ff', sec: '#6366f1', secLight: '#e0e7ff', secDark: '#3730a3' },
+};
+
+// `variant` is false/undefined (default blue), true (dental) or a specialty key from PALETTES.
+function buildTheme(variant = false) {
+  const pal = PALETTES[variant === true ? 'dental' : variant || 'default'] || PALETTES.default;
+  const primary = pal.primary;
+  const primaryDark = pal.dark;
+  const primaryDeep = pal.deep;
+  const primaryBorder = pal.border;
   return createTheme({
     palette: {
       mode: 'light',
       primary: {
         main: primary,
-        light: dental ? '#ecfeff' : '#eff6ff',
+        light: pal.light,
         dark: primaryDark,
         contrastText: '#ffffff',
       },
       secondary: {
-        main: dental ? '#0d9488' : '#0ea5e9',
-        light: dental ? '#ccfbf1' : '#e0f2fe',
-        dark: dental ? '#115e59' : '#0369a1',
+        main: pal.sec,
+        light: pal.secLight,
+        dark: pal.secDark,
         contrastText: '#ffffff',
       },
       success: {
@@ -199,4 +209,9 @@ function buildTheme(dental = false) {
 }
 
 export const dentalTheme = buildTheme(true);
+export const specialtyThemes = {
+  cardiology: buildTheme('cardiology'),
+  ophthalmology: buildTheme('ophthalmology'),
+  internal: buildTheme('internal'),
+};
 export default buildTheme();
