@@ -125,6 +125,10 @@ export default function CardiacHeartSection({ values, problems, setProblems, app
       <Box>
         <Typography fontWeight={800} variant="body2" sx={{ mb: 1 }}>{t('مجسم القلب والمشاكل', '3D heart & problems')}</Typography>
         <Heart3DViewer problems={problems} selected={selected} onSelect={pickRegion} isArabic={isArabic} />
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+          {t('نموذج تشريحي توضيحي لشخص بالغ (BodyParts3D, CC BY 4.0) — للتوضيح والتوثيق فقط، وليس للتشخيص أو القياس. الحاجز بين البطينين شكل تقريبي.',
+            'Illustrative adult anatomical model (BodyParts3D, CC BY 4.0) — for explanation and documentation only, not for diagnosis or measurement. The septum is approximate.')}
+        </Typography>
         <Stack direction="row" gap={1} useFlexGap flexWrap="wrap" alignItems="center" sx={{ mt: 1.25 }}>
           <TextField select size="small" label={t('المنطقة', 'Region')} value={draft.region} onChange={(e) => pickRegion(e.target.value)} sx={{ minWidth: 190 }}>
             {Object.entries(HEART_REGIONS).map(([k, r]) => <MenuItem key={k} value={k}>{r[lang]}</MenuItem>)}

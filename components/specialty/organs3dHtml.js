@@ -35,67 +35,76 @@ try {
   post({ type: 'error', message: 'load failed' });
   throw e;
 }
-const NAMES = { thyroid:'الغدة الدرقية', rlung:'الرئة اليمنى', llung:'الرئة اليسرى', heart:'القلب', liver:'الكبد', gallbladder:'المرارة', stomach:'المعدة', spleen:'الطحال', pancreas:'البنكرياس', rkidney:'الكلية اليمنى', lkidney:'الكلية اليسرى', intestine:'الأمعاء الدقيقة', colon:'القولون', bladder:'المثانة' };
+const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+const { ConvexGeometry } = await import('three/addons/geometries/ConvexGeometry.js');
+const NAMES = { thyroid:'الغدة الدرقية (شكل تقريبي)', rlung:'الرئة اليمنى (الشعب الهوائية والأوعية)', llung:'الرئة اليسرى (الشعب الهوائية والأوعية)', heart:'القلب', liver:'الكبد', gallbladder:'المرارة', stomach:'المعدة', spleen:'الطحال (شكل تقريبي)', pancreas:'البنكرياس', rkidney:'الكلية اليمنى', lkidney:'الكلية اليسرى', intestine:'الأمعاء الدقيقة', colon:'القولون', bladder:'المثانة' };
 const SEV = { mild: 0xf59e0b, moderate: 0xf97316, severe: 0xdc2626 };
-const BASE = { thyroid:0xd98a3d, rlung:0x7ab7d9, llung:0x7ab7d9, heart:0xc93a56, liver:0x8b3a2a, gallbladder:0x5aa05a, stomach:0xe49aa0, spleen:0x7a3b8c, pancreas:0xe3b45a, rkidney:0xa8453a, lkidney:0xa8453a, intestine:0xe8a2a8, colon:0xb97a57, bladder:0xe3d078 };
+const BASE = { thyroid:0xd98a3d, rlung:0x8fc1dd, llung:0x8fc1dd, heart:0xc93a56, liver:0x9a4531, gallbladder:0x5aa05a, stomach:0xe49aa0, spleen:0x7a3b8c, pancreas:0xe3b45a, rkidney:0xb2503f, lkidney:0xb2503f, intestine:0xe8a2a8, colon:0xc08a63, bladder:0xe3d078 };
+const BIG = ['rlung','llung','liver','intestine','colon'];
+const SMALL = ['thyroid','gallbladder','pancreas','spleen','rkidney','lkidney','bladder','heart','stomach'];
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
-camera.position.set(0, 0.3, 8.2);
+camera.position.set(0, 0.3, 8.6);
 const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 3.5; controls.maxDistance = 12; controls.target.set(0, 0.3, 0);
+controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 3.5; controls.maxDistance = 13; controls.target.set(0, 0.3, 0);
 scene.add(new THREE.AmbientLight(0xffffff, 0.8));
 const key = new THREE.DirectionalLight(0xffffff, 1.0); key.position.set(3, 4, 5); scene.add(key);
 const rim = new THREE.DirectionalLight(0xa5b4fc, 0.5); rim.position.set(-4, 1, -3); scene.add(rim);
 
 const body = new THREE.Group(); scene.add(body);
 const regions = {}; const pickables = [];
-function reg(name, mesh, anchor) {
-  mesh.userData.organ = name; body.add(mesh); pickables.push(mesh);
-  (regions[name] ||= { meshes: [], anchor: anchor || mesh.position.clone() }).meshes.push(mesh);
-}
-const mat = (name) => new THREE.MeshStandardMaterial({ color: BASE[name], roughness: 0.5, metalness: 0.03, emissive: 0x000000, transparent: true, opacity: 0.95 });
-function blob(name, pos, scale, rot = [0,0,0]) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), mat(name));
-  m.position.set(...pos); m.scale.set(...scale); m.rotation.set(...rot);
-  reg(name, m, new THREE.Vector3(...pos)); return m;
-}
-function tube(name, pts, radius, closed = false) {
-  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), closed);
-  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 96, radius, 12, closed), mat(name));
-  reg(name, m, curve.getPoint(0.5)); return m;
-}
-
-// Torso shell + neck (decorative, not clickable)
-const shellMat = new THREE.MeshStandardMaterial({ color: 0x9aa7ff, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false });
-const shell = new THREE.Group();
-const torso = new THREE.Mesh(new THREE.CapsuleGeometry(1.3, 2.3, 8, 40), shellMat); torso.scale.z = 0.55; torso.position.y = 0.2; shell.add(torso);
-const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.9, 24), shellMat); neck.position.y = 2.65; shell.add(neck);
-body.add(shell);
-
-// Organs (patient's right = viewer's left)
-blob('thyroid', [-0.14, 2.4, 0.16], [0.14, 0.12, 0.1]); blob('thyroid', [0.14, 2.4, 0.16], [0.14, 0.12, 0.1]);
-blob('rlung', [-0.72, 1.25, 0.0], [0.56, 0.95, 0.5], [0, 0, 0.08]);
-blob('llung', [0.78, 1.25, 0.0], [0.5, 0.95, 0.5], [0, 0, -0.08]);
-blob('heart', [0.2, 0.95, 0.3], [0.34, 0.42, 0.3], [0, 0, -0.4]);
-blob('liver', [-0.62, 0.2, 0.2], [0.85, 0.42, 0.42], [0, 0, 0.12]);
-blob('gallbladder', [-0.38, -0.08, 0.5], [0.1, 0.16, 0.1]);
-blob('stomach', [0.5, 0.25, 0.28], [0.42, 0.36, 0.3], [0, 0, 0.5]);
-blob('spleen', [1.0, 0.35, -0.12], [0.14, 0.32, 0.16]);
-blob('pancreas', [0.05, -0.02, 0.0], [0.7, 0.1, 0.12], [0, 0, 0.1]);
-blob('rkidney', [-0.5, -0.1, -0.38], [0.17, 0.28, 0.14]);
-blob('lkidney', [0.5, -0.1, -0.38], [0.17, 0.28, 0.14]);
-blob('intestine', [0, -0.78, 0.18], [0.62, 0.5, 0.3]);
-tube('colon', [[-0.88,-1.25,0.2],[-0.9,-0.35,0.25],[-0.85,0.05,0.2],[-0.1,0.12,0.32],[0.8,0.05,0.2],[0.9,-0.4,0.25],[0.88,-1.25,0.2],[0.4,-1.38,0.25],[-0.4,-1.38,0.25]], 0.1, true);
-blob('bladder', [0, -1.62, 0.12], [0.24, 0.22, 0.2]);
-
 const markers = new THREE.Group(); body.add(markers);
-let problems = [], selected = '', spin = false, shellOn = true;
+let problems = [], selected = '', spin = false, shellOn = true, xray = false, shell = null;
 const tip = document.getElementById('tip');
 const order = ['mild', 'moderate', 'severe'];
+
+function register(name, mesh) {
+  mesh.userData.organ = name; pickables.push(mesh);
+  const r = (regions[name] ||= { meshes: [], box: new THREE.Box3() });
+  r.meshes.push(mesh); r.box.union(new THREE.Box3().setFromObject(mesh));
+}
+function setupModel(buffer) {
+  new GLTFLoader().parse(buffer, '', (gltf) => {
+    const root = gltf.scene; body.add(root);
+    const all = new THREE.Box3();
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry.computeVertexNormals();
+      const name = o.name;
+      if (name.startsWith('_ctx_')) {
+        o.material = new THREE.MeshStandardMaterial({ color: 0xc77d86, roughness: 0.6, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide });
+        o.raycast = () => {}; return;
+      }
+      if (!BASE[name]) return;
+      const big = BIG.includes(name);
+      const lung = name.endsWith('lung');
+      o.material = new THREE.MeshStandardMaterial({ color: BASE[name], roughness: 0.5, metalness: 0.03, side: THREE.DoubleSide, transparent: !lung, opacity: lung ? 1 : 0.92, emissive: 0x000000 });
+      o.renderOrder = 2;
+      register(name, o);
+      if (lung) {
+        // The source data only has the bronchial/vascular tree of each lung: add a translucent envelope (convex hull) so the lung volume is visible and clickable.
+        const p = o.geometry.attributes.position, step = Math.max(1, Math.floor(p.count / 4000)), pts = [];
+        for (let i = 0; i < p.count; i += step) pts.push(new THREE.Vector3().fromBufferAttribute(p, i));
+        const hull = new THREE.Mesh(new ConvexGeometry(pts), new THREE.MeshStandardMaterial({ color: BASE[name], roughness: 0.6, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, emissive: 0x000000 }));
+        hull.renderOrder = 1; root.add(hull); register(name, hull);
+      }
+      all.union(new THREE.Box3().setFromObject(o));
+    });
+    // Decorative torso shell sized from the organs (the source data has no skin surface).
+    const sz = all.getSize(new THREE.Vector3()), c = all.getCenter(new THREE.Vector3());
+    const radius = sz.x / 2 + 0.25;
+    shell = new THREE.Mesh(new THREE.CapsuleGeometry(radius, Math.max(0.1, sz.y - radius * 0.6), 8, 40),
+      new THREE.MeshStandardMaterial({ color: 0x9aa7ff, transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false }));
+    shell.scale.z = (sz.z / 2 + 0.3) / radius; shell.position.set(c.x, c.y + 0.1, c.z); shell.raycast = () => {}; shell.visible = shellOn;
+    body.add(shell);
+    document.getElementById('msg')?.remove();
+    applyState();
+  }, () => { document.getElementById('msg').textContent = 'تعذر قراءة نموذج الجسم.'; post({ type: 'error', message: 'parse failed' }); });
+}
 
 function applyState() {
   for (const [name, r] of Object.entries(regions)) {
@@ -110,7 +119,7 @@ function applyState() {
   for (const p of problems) {
     const r = regions[p.organ]; if (!r) continue;
     const s = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 16), new THREE.MeshBasicMaterial({ color: SEV[p.severity] || 0xdc2626, depthTest: false, transparent: true, opacity: 0.95 }));
-    s.position.copy(r.anchor).add(new THREE.Vector3(0, 0.05, 0.6)); s.renderOrder = 5; markers.add(s);
+    const c = r.box.getCenter(new THREE.Vector3()); s.position.set(c.x, c.y, r.box.max.z + 0.2); s.renderOrder = 5; markers.add(s);
   }
   const here = problems.filter((p) => p.organ === selected);
   if (selected) {
@@ -126,21 +135,26 @@ canvas.addEventListener('pointerup', (e) => {
   const rc = canvas.getBoundingClientRect();
   ptr.set(((e.clientX - rc.left) / rc.width) * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1);
   ray.setFromCamera(ptr, camera);
-  const hit = ray.intersectObjects(pickables, false)[0];
+  const hits = ray.intersectObjects(pickables, false);
+  let hit = hits[0];
+  // Small organs hiding behind a big one (kidneys behind the intestine, heart behind a lung…) win when they are close behind.
+  const small = hits.find((h) => SMALL.includes(h.object.userData.organ) && hits[0] && h.distance <= hits[0].distance + 2);
+  if (small && BIG.includes(hits[0].object.userData.organ)) hit = small;
   const organ = hit?.object.userData.organ || '';
   selected = organ === selected ? '' : organ;
   applyState(); post({ type: 'select', organ: selected });
 });
 
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
-  const v = { front: [0,0.3,8.2], back: [0,0.3,-8.2], left: [-8.2,0.3,0], right: [8.2,0.3,0] }[b.dataset.view];
+  const v = { front: [0,0.3,8.6], back: [0,0.3,-8.6], left: [-8.6,0.3,0], right: [8.6,0.3,0] }[b.dataset.view];
   camera.position.set(...v); controls.update();
   document.querySelectorAll('[data-view]').forEach((x) => x.classList.toggle('on', x === b));
 }));
-document.getElementById('shell').addEventListener('click', (e) => { shellOn = !shellOn; shell.visible = shellOn; e.target.classList.toggle('on', shellOn); });
+document.getElementById('shell').addEventListener('click', (e) => { shellOn = !shellOn; if (shell) shell.visible = shellOn; e.target.classList.toggle('on', shellOn); });
 document.getElementById('spin').addEventListener('click', (e) => { spin = !spin; e.target.classList.toggle('on', spin); });
 window.addEventListener('message', (e) => {
   let m = e.data; if (typeof m === 'string') { try { m = JSON.parse(m); } catch { return; } }
+  if (m?.type === 'model' && m.buffer) { setupModel(m.buffer); }
   if (m?.type === 'state') { problems = m.problems || []; selected = m.selected || ''; applyState(); }
 });
 
@@ -156,7 +170,5 @@ renderer.setAnimationLoop(() => {
   if (spin) body.rotation.y += 0.006;
   controls.update(); renderer.render(scene, camera);
 });
-document.getElementById('msg').remove();
-applyState();
 post({ type: 'ready' });
 </script></body></html>`;

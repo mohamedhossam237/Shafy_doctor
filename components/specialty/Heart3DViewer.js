@@ -4,6 +4,12 @@ import { HEART_3D_HTML } from './heart3dHtml';
 import { problemDetail } from '@/lib/heart';
 
 /** Interactive 3D heart. `problems` = [{region,type,severity,note}] are painted on the model. */
+const modelCache = {};
+// The iframe is sandboxed (opaque origin), so the page fetches nothing itself: we hand it the bytes.
+function loadModel(url) {
+  return (modelCache[url] ||= fetch(url).then((r) => { if (!r.ok) throw new Error('model'); return r.arrayBuffer(); }).catch((e) => { delete modelCache[url]; throw e; }));
+}
+
 export default function Heart3DViewer({ problems, selected, onSelect, isArabic = true, height = 380 }) {
   const frame = useRef(null);
   const [ready, setReady] = useState(false);
@@ -20,6 +26,13 @@ export default function Heart3DViewer({ problems, selected, onSelect, isArabic =
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
   }, [onSelect]);
+
+  useEffect(() => {
+    if (!ready) return;
+    let off = false;
+    loadModel('/models/heart.glb').then((buf) => { if (!off) frame.current?.contentWindow?.postMessage({ type: 'model', buffer: buf.slice(0) }, '*'); }).catch(() => setError(true));
+    return () => { off = true; };
+  }, [ready]);
 
   useEffect(() => {
     if (!ready) return;

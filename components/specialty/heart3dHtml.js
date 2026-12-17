@@ -35,93 +35,83 @@ try {
   post({ type: 'error', message: 'load failed' });
   throw e;
 }
-const NAMES = { lv:'البطين الأيسر', rv:'البطين الأيمن', la:'الأذين الأيسر', ra:'الأذين الأيمن', septum:'الحاجز', aorta:'الأبهر', pa:'الشريان الرئوي', mitral:'الصمام الميترالي', aortic:'الصمام الأورطي', tricuspid:'الصمام ثلاثي الشرفات', pulmonic:'الصمام الرئوي', lad:'LAD', lcx:'LCx', rca:'RCA' };
+const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+const NAMES = { lv:'البطين الأيسر', rv:'البطين الأيمن', la:'الأذين الأيسر', ra:'الأذين الأيمن', septum:'الحاجز بين البطينين (تقريبي)', aorta:'الأبهر', pa:'الشريان الرئوي', mitral:'الصمام الميترالي', aortic:'الصمام الأورطي', tricuspid:'الصمام ثلاثي الشرفات', pulmonic:'الصمام الرئوي', lad:'LAD', lcx:'LCx', rca:'RCA' };
 const SEV = { mild: 0xf59e0b, moderate: 0xf97316, severe: 0xdc2626 };
-const BASE = { lv:0xb91c3c, rv:0xe0526d, la:0xa3354d, ra:0xc9485f, septum:0x8f2a45, aorta:0xd4546a, pa:0x5b7fb5, mitral:0xf4d9a8, aortic:0xf4d9a8, tricuspid:0xf4d9a8, pulmonic:0xf4d9a8, lad:0xf59e0b, lcx:0xeab308, rca:0xfacc15 };
+const BASE = { lv:0xb5384f, rv:0xd8667c, la:0xa04257, ra:0xc4586c, septum:0x8f2a45, aorta:0xd4546a, pa:0x6f93c9, mitral:0xf1d49a, aortic:0xf1d49a, tricuspid:0xf1d49a, pulmonic:0xf1d49a, lad:0xf5b83d, lcx:0xe8c547, rca:0xf7d154 };
+const CHAMBER = ['lv','rv','la','ra','aorta','pa'];
+const SMALL = ['mitral','aortic','tricuspid','pulmonic','lad','lcx','rca'];
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
-camera.position.set(0, 0.3, 6.4);
+camera.position.set(0, 0.2, 7);
 const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 3; controls.maxDistance = 10; controls.target.set(0, 0.2, 0);
-scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 3; controls.maxDistance = 12; controls.target.set(0, 0.1, 0);
+scene.add(new THREE.AmbientLight(0xffffff, 0.8));
 const key = new THREE.DirectionalLight(0xffffff, 1.1); key.position.set(3, 4, 5); scene.add(key);
 const rim = new THREE.DirectionalLight(0xff9db0, 0.5); rim.position.set(-4, 1, -3); scene.add(rim);
 
 const heart = new THREE.Group(); scene.add(heart);
-const regions = {}; // name -> { meshes: [], anchor: Vector3 }
-const pickables = [];
+const regions = {}; const pickables = [];
 let xray = false;
-
-function reg(name, mesh, anchor) {
-  mesh.userData.region = name;
-  heart.add(mesh); pickables.push(mesh);
-  (regions[name] ||= { meshes: [], anchor: anchor || mesh.position.clone() }).meshes.push(mesh);
-}
-function mat(name, opacity = 0.9) {
-  return new THREE.MeshStandardMaterial({ color: BASE[name], roughness: 0.45, metalness: 0.05, transparent: true, opacity, emissive: 0x000000 });
-}
-function ellipsoid(name, pos, scale, rotZ = 0, opacity = 0.9) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat(name, opacity));
-  m.position.set(...pos); m.scale.set(...scale); m.rotation.z = rotZ;
-  reg(name, m, new THREE.Vector3(...pos)); return m;
-}
-function tube(name, pts, radius, opacity = 0.92, noDepth = false) {
-  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
-  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, radius, 14, false), mat(name, opacity));
-  if (noDepth) { m.material.depthTest = false; m.renderOrder = 3; }
-  reg(name, m, curve.getPoint(0.5)); return m;
-}
-function ring(name, pos, rotX, radius = 0.24) {
-  const m = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.06, 16, 36), mat(name, 1));
-  m.position.set(...pos); m.rotation.x = rotX; m.material.depthTest = false; m.renderOrder = 2;
-  reg(name, m, new THREE.Vector3(...pos)); return m;
-}
-
-// Chambers (patient's left = viewer's right)
-ellipsoid('septum', [-0.02, -0.35, 0.1], [0.12, 1.15, 0.65], 0.35, 0.85);
-ellipsoid('lv', [0.58, -0.32, 0], [0.9, 1.3, 0.9], 0.45);
-ellipsoid('rv', [-0.6, -0.38, 0.42], [0.8, 1.15, 0.7], 0.25);
-ellipsoid('ra', [-1.05, 0.38, -0.05], [0.7, 0.8, 0.7], 0);
-ellipsoid('la', [0.38, 0.7, -0.68], [0.7, 0.6, 0.6], 0);
-// Great vessels
-tube('aorta', [[0.1,0.7,0.1],[0.1,1.4,0.1],[0.4,1.9,0],[0.9,1.8,-0.1],[1.2,1.2,-0.3],[1.25,0.3,-0.45]], 0.2);
-tube('pa', [[-0.25,0.45,0.6],[-0.25,1.2,0.6],[-0.1,1.65,0.4]], 0.19);
-{ const m = new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.17,1,24), mat('ra', 0.9)); m.position.set(-1.05,1.3,0); heart.add(m); }
-{ const m = new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.17,0.9,24), mat('ra', 0.9)); m.position.set(-1.05,-0.45,0); heart.add(m); }
-// Valves
-ring('aortic', [0.12, 0.68, 0.12], Math.PI / 2, 0.2);
-ring('pulmonic', [-0.25, 0.5, 0.6], Math.PI / 2, 0.2);
-ring('mitral', [0.48, 0.18, -0.2], Math.PI / 2.4, 0.26);
-ring('tricuspid', [-0.78, 0.02, 0.2], Math.PI / 2.4, 0.26);
-// Coronary arteries (always drawn on top so a lesion can't be hidden)
-tube('lad', [[0.2,0.7,0.65],[0.1,0.2,0.88],[0.05,-0.5,0.88],[0.1,-1.25,0.7]], 0.05, 1, true);
-tube('lcx', [[0.2,0.7,0.65],[0.7,0.65,0.35],[1.15,0.3,-0.2],[1.15,-0.3,-0.55]], 0.05, 1, true);
-tube('rca', [[-0.15,0.7,0.65],[-0.8,0.5,0.75],[-1.25,0.0,0.5],[-1.1,-0.7,0.42],[-0.7,-1.1,0.25]], 0.05, 1, true);
-
-// Problem markers
 const markers = new THREE.Group(); heart.add(markers);
 let problems = [], selected = '', spin = false;
 const tip = document.getElementById('tip');
+const order = ['mild', 'moderate', 'severe'];
+
+function register(name, mesh) {
+  mesh.userData.region = name; pickables.push(mesh);
+  const box = new THREE.Box3().setFromObject(mesh);
+  const r = (regions[name] ||= { meshes: [], box: new THREE.Box3() });
+  r.meshes.push(mesh); r.box.union(box);
+}
+function setupModel(buffer) {
+  new GLTFLoader().parse(buffer, '', (gltf) => {
+    const root = gltf.scene; heart.add(root);
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry.computeVertexNormals();
+      const name = o.name;
+      if (name.startsWith('_ctx_')) {
+        o.material = new THREE.MeshStandardMaterial({ color: 0xb98a95, roughness: 0.6, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+        o.raycast = () => {}; return;
+      }
+      if (!BASE[name]) return;
+      const chamber = CHAMBER.includes(name);
+      o.material = new THREE.MeshStandardMaterial({ color: BASE[name], roughness: 0.45, metalness: 0.05, side: THREE.DoubleSide, transparent: chamber, opacity: chamber ? 0.64 : 1, depthWrite: !chamber, emissive: 0x000000 });
+      o.renderOrder = chamber ? 1 : 2;
+      register(name, o);
+    });
+    // Septum: no mesh in the source data — a thin approximate wall between the ventricles.
+    if (regions.lv && regions.rv) {
+      const c = new THREE.Vector3().addVectors(regions.lv.box.getCenter(new THREE.Vector3()), regions.rv.box.getCenter(new THREE.Vector3())).multiplyScalar(0.5);
+      const sz = regions.lv.box.getSize(new THREE.Vector3());
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.MeshStandardMaterial({ color: BASE.septum, transparent: true, opacity: 0.5, depthWrite: false, roughness: 0.5 }));
+      m.position.copy(c); m.scale.set(0.06, sz.y * 0.42, sz.z * 0.34); m.rotation.z = -0.35; m.renderOrder = 1; m.updateMatrixWorld(true);
+      heart.add(m); register('septum', m);
+    }
+    document.getElementById('msg')?.remove();
+    applyState();
+  }, () => { document.getElementById('msg').textContent = 'تعذر قراءة نموذج القلب.'; post({ type: 'error', message: 'parse failed' }); });
+}
 
 function applyState() {
   for (const [name, r] of Object.entries(regions)) {
-    const worst = problems.filter((p) => p.region === name).sort((a, b) => ['mild','moderate','severe'].indexOf(b.severity) - ['mild','moderate','severe'].indexOf(a.severity))[0];
+    const worst = problems.filter((p) => p.region === name).sort((a, b) => order.indexOf(b.severity) - order.indexOf(a.severity))[0];
     for (const m of r.meshes) {
       m.material.color.setHex(worst ? SEV[worst.severity] : BASE[name]);
-      m.material.emissive.setHex(name === selected ? 0x444444 : worst ? SEV[worst.severity] : 0x000000);
+      m.material.emissive.setHex(name === selected ? 0x555555 : worst ? SEV[worst.severity] : 0x000000);
       m.material.emissiveIntensity = name === selected ? 0.9 : worst ? 0.35 : 0;
     }
   }
   markers.clear();
   for (const p of problems) {
     const r = regions[p.region]; if (!r) continue;
-    const s = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 16), new THREE.MeshBasicMaterial({ color: SEV[p.severity] || 0xdc2626, depthTest: false, transparent: true, opacity: 0.95 }));
-    s.position.copy(r.anchor).add(new THREE.Vector3(0, 0.05, 0.55)); s.renderOrder = 5; s.userData.marker = true;
-    markers.add(s);
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 16), new THREE.MeshBasicMaterial({ color: SEV[p.severity] || 0xdc2626, depthTest: false, transparent: true, opacity: 0.95 }));
+    const c = r.box.getCenter(new THREE.Vector3()); s.position.set(c.x, c.y + 0.05, r.box.max.z + 0.15); s.renderOrder = 5; markers.add(s);
   }
   const here = problems.filter((p) => p.region === selected);
   if (selected) {
@@ -138,12 +128,11 @@ canvas.addEventListener('pointerup', (e) => {
   const rc = canvas.getBoundingClientRect();
   ptr.set(((e.clientX - rc.left) / rc.width) * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1);
   ray.setFromCamera(ptr, camera);
-  // Opaque-looking priority: valves/coronaries (drawn on top) first, then chambers.
-  const hits = ray.intersectObjects(pickables, false);
-  const prio = { valve: 0, coronary: 0 };
-  const rank = (n) => (['mitral','aortic','tricuspid','pulmonic','lad','lcx','rca'].includes(n) ? 0 : 1);
-  hits.sort((a, b) => rank(a.object.userData.region) - rank(b.object.userData.region) || a.distance - b.distance);
-  const region = hits[0]?.object.userData.region || '';
+  const hits = ray.intersectObjects(pickables.filter((m) => !(xray && CHAMBER.includes(m.userData.region))), false);
+  let hit = hits[0];
+  const small = hits.find((h) => SMALL.includes(h.object.userData.region) && hits[0] && h.distance <= hits[0].distance + 0.35);
+  if (small) hit = small;
+  const region = hit?.object.userData.region || '';
   selected = region === selected ? '' : region;
   applyState(); post({ type: 'select', region: selected });
 });
@@ -155,12 +144,13 @@ document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('clic
 }));
 document.getElementById('xray').addEventListener('click', (e) => {
   xray = !xray; e.target.classList.toggle('on', xray);
-  for (const m of pickables) if (!['lad','lcx','rca','mitral','aortic','tricuspid','pulmonic'].includes(m.userData.region)) m.material.opacity = xray ? 0.28 : (m.userData.region === 'septum' ? 0.85 : m.geometry.type === 'TubeGeometry' ? 0.92 : 0.9);
+  for (const m of pickables) if (CHAMBER.includes(m.userData.region)) m.material.opacity = xray ? 0.2 : 0.64;
 });
 document.getElementById('spin').addEventListener('click', (e) => { spin = !spin; e.target.classList.toggle('on', spin); });
 
 window.addEventListener('message', (e) => {
   let m = e.data; if (typeof m === 'string') { try { m = JSON.parse(m); } catch { return; } }
+  if (m?.type === 'model' && m.buffer) { setupModel(m.buffer); }
   if (m?.type === 'state') { problems = m.problems || []; selected = m.selected || ''; applyState(); }
 });
 
@@ -174,13 +164,9 @@ const t0 = performance.now();
 renderer.setAnimationLoop(() => {
   resize();
   const t = (performance.now() - t0) / 1000;
-  const beat = 1 + 0.025 * Math.max(0, Math.sin(t * 6)) ** 2;
-  heart.scale.setScalar(beat);
-  markers.children.forEach((s, i) => s.scale.setScalar(1 + 0.25 * Math.sin(t * 4 + i)));
+    markers.children.forEach((s, i) => s.scale.setScalar(1 + 0.25 * Math.sin(t * 4 + i)));
   if (spin) heart.rotation.y += 0.006;
   controls.update(); renderer.render(scene, camera);
 });
-document.getElementById('msg').remove();
-applyState();
 post({ type: 'ready' });
 </script></body></html>`;

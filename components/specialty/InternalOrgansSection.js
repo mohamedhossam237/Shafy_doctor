@@ -25,6 +25,10 @@ export default function InternalOrgansSection({ values, problems, setProblems, i
     <Box>
       <Typography fontWeight={800} variant="body2" sx={{ mb: 1 }}>{t('مجسم الجسم والمشاكل', '3D body & problems')}</Typography>
       <Organs3DViewer problems={problems} selected={selected} onSelect={pick} isArabic={isArabic} />
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+        {t('نموذج تشريحي توضيحي لشخص بالغ (BodyParts3D, CC BY 4.0) — للتوضيح والتوثيق فقط، وليس للتشخيص أو القياس. الطحال والغدة الدرقية أشكال تقريبية.',
+          'Illustrative adult anatomical model (BodyParts3D, CC BY 4.0) — for explanation and documentation only, not for diagnosis or measurement. Spleen and thyroid are approximate shapes.')}
+      </Typography>
       <Stack direction="row" gap={1} useFlexGap flexWrap="wrap" alignItems="center" sx={{ mt: 1.25 }}>
         <TextField select size="small" label={t('العضو', 'Organ')} value={draft.organ} onChange={(e) => pick(e.target.value)} sx={{ minWidth: 170 }}>
           {Object.entries(ORGANS).map(([k, o]) => <MenuItem key={k} value={k}>{o[lang]}</MenuItem>)}
