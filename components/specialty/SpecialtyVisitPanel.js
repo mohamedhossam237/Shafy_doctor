@@ -3,10 +3,11 @@ import * as React from 'react';
 import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import { describeSection, sectionHasValues, trendOf } from '@/lib/specialties';
 import { printGlassesRx } from '@/components/specialty/glassesRx';
-import { describeHeartProblems } from '@/lib/heart';
+import { HEART_MODEL, BODY_MODEL } from '@/components/specialty/problemModels';
+import { useProblemStore } from '@/components/specialty/useProblemStore';
+import { isResolved } from '@/lib/patientProblems';
 import CardiacHeartSection from '@/components/specialty/CardiacHeartSection';
 import InternalOrgansSection from '@/components/specialty/InternalOrgansSection';
-import { describeOrganProblems } from '@/lib/organs';
 
 const fieldSx = { '& .MuiOutlinedInput-root': { borderRadius: 2.5, bgcolor: '#f8fafc' } };
 
@@ -15,14 +16,17 @@ const fieldSx = { '& .MuiOutlinedInput-root': { borderRadius: 2.5, bgcolor: '#f8
  * Fully driven by the config in lib/specialties.js. Values are kept in local state, saved on the
  * appointment through `onSave(values)`, and pushed into the report with `onInsert(field, text)`.
  */
-export default function SpecialtyVisitPanel({ spec, initialValues, previous, patientName = '', doctorName = '', isArabic = true, weight, onSave, onInsert }) {
+export default function SpecialtyVisitPanel({ spec, initialValues, previous, patientId, doctorUid, appointmentId, patientName = '', doctorName = '', isArabic = true, weight, onSave, onInsert, onProblemsChange }) {
   const t = (ar, en) => (isArabic ? ar : en);
   const [values, setValues] = React.useState(initialValues || {});
   const [saved, setSaved] = React.useState(true);
 
   const setValue = (key, value) => { setValues((v) => ({ ...v, [key]: value })); setSaved(false); };
-  const heartProblems = Array.isArray(values.heartProblems) ? values.heartProblems : [];
-  const organProblems = Array.isArray(values.organProblems) ? values.organProblems : [];
+  const model = spec.key === 'cardiology' ? HEART_MODEL : spec.key === 'internal' ? BODY_MODEL : null;
+  // Persistent problem list of the patient (shared with the patient file and the reports).
+  const store = useProblemStore({ doctorUid: model ? doctorUid : null, patientId, patientName, system: model?.system, appointmentId, onChange: onProblemsChange });
+  const activeProblems = store.rows.filter((r) => !isResolved(r));
+  const treatedNow = store.rows.filter((r) => isResolved(r) && r.resolvedAppointmentId === appointmentId);
   const flags = React.useMemo(() => spec.flags(values, isArabic, { weight }), [spec, values, isArabic, weight]);
 
   const insertSection = (section) => {
@@ -37,8 +41,11 @@ export default function SpecialtyVisitPanel({ spec, initialValues, previous, pat
   };
 
   const insertAll = () => {
-    if (organProblems.length) onInsert?.('findings', `${isArabic ? 'مشاكل الأعضاء' : 'Organ problems'} — ${describeOrganProblems(organProblems, isArabic)}`);
-    if (heartProblems.length) onInsert?.('findings', `${isArabic ? 'مشاكل القلب' : 'Cardiac problems'} — ${describeHeartProblems(heartProblems, isArabic)}`);
+    if (model && activeProblems.length) {
+      const as = (r) => ({ ...r, [model.key]: r.region });
+      onInsert?.('findings', `${isArabic ? 'المشاكل النشطة' : 'Active problems'} — ${activeProblems.map((r) => model.label(as(r), isArabic)).join(isArabic ? '؛ ' : '; ')}`);
+      if (treatedNow.length) onInsert?.('findings', `${isArabic ? 'تم علاجها في هذه الزيارة' : 'Treated this visit'} — ${treatedNow.map((r) => model.label(as(r), isArabic)).join(isArabic ? '؛ ' : '; ')}`);
+    }
     spec.sections.filter((s) => s.target !== 'tests' && sectionHasValues(s, values)).forEach(insertSection);
     const labsSection = spec.sections.find((s) => s.target === 'tests');
     if (labsSection && sectionHasValues(labsSection, values)) insertSection(labsSection);
@@ -49,7 +56,7 @@ export default function SpecialtyVisitPanel({ spec, initialValues, previous, pat
     setSaved(true);
   };
 
-  const filled = heartProblems.length > 0 || organProblems.length > 0 || spec.sections.some((s) => sectionHasValues(s, values));
+  const filled = activeProblems.length > 0 || spec.sections.some((s) => sectionHasValues(s, values));
 
   const renderField = (field) => {
     const label = isArabic ? field.ar : field.en;
@@ -130,8 +137,7 @@ export default function SpecialtyVisitPanel({ spec, initialValues, previous, pat
         <Box sx={{ mb: 2.5 }}>
           <CardiacHeartSection
             values={values}
-            problems={heartProblems}
-            setProblems={(list) => setValue('heartProblems', list)}
+            store={store}
             applyFields={(patch) => { setValues((v) => ({ ...v, ...patch })); setSaved(false); }}
             isArabic={isArabic}
             onInsert={onInsert}
@@ -141,7 +147,7 @@ export default function SpecialtyVisitPanel({ spec, initialValues, previous, pat
 
       {spec.key === 'internal' && (
         <Box sx={{ mb: 2.5 }}>
-          <InternalOrgansSection values={values} problems={organProblems} setProblems={(list) => setValue('organProblems', list)} isArabic={isArabic} />
+          <InternalOrgansSection values={values} store={store} isArabic={isArabic} />
         </Box>
       )}
 

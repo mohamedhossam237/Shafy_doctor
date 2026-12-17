@@ -37,7 +37,7 @@ try {
 }
 const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
 const NAMES = { lv:'البطين الأيسر', rv:'البطين الأيمن', la:'الأذين الأيسر', ra:'الأذين الأيمن', septum:'الحاجز بين البطينين (تقريبي)', aorta:'الأبهر', pa:'الشريان الرئوي', mitral:'الصمام الميترالي', aortic:'الصمام الأورطي', tricuspid:'الصمام ثلاثي الشرفات', pulmonic:'الصمام الرئوي', lad:'LAD', lcx:'LCx', rca:'RCA' };
-const SEV = { mild: 0xf59e0b, moderate: 0xf97316, severe: 0xdc2626 };
+const SEV = { resolved: 0x16a34a, mild: 0xf59e0b, moderate: 0xf97316, severe: 0xdc2626 };
 const BASE = { lv:0xb5384f, rv:0xd8667c, la:0xa04257, ra:0xc4586c, septum:0x8f2a45, aorta:0xd4546a, pa:0x6f93c9, mitral:0xf1d49a, aortic:0xf1d49a, tricuspid:0xf1d49a, pulmonic:0xf1d49a, lad:0xf5b83d, lcx:0xe8c547, rca:0xf7d154 };
 const CHAMBER = ['lv','rv','la','ra','aorta','pa'];
 const SMALL = ['mitral','aortic','tricuspid','pulmonic','lad','lcx','rca'];
@@ -60,7 +60,7 @@ let xray = false;
 const markers = new THREE.Group(); heart.add(markers);
 let problems = [], selected = '', spin = false;
 const tip = document.getElementById('tip');
-const order = ['mild', 'moderate', 'severe'];
+const order = ['resolved', 'mild', 'moderate', 'severe'];
 
 function register(name, mesh) {
   mesh.userData.region = name; pickables.push(mesh);

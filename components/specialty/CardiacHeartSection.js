@@ -1,11 +1,9 @@
 'use client';
 import * as React from 'react';
-import dynamic from 'next/dynamic';
-import { Alert, Box, Button, Chip, CircularProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Stack, Typography } from '@mui/material';
 import { auth } from '@/lib/firebase';
-import { HEART_REGIONS, PROBLEM_TYPES, SEVERITY, TYPES_BY_GROUP, problemLabel, suggestHeartProblems } from '@/lib/heart';
-
-const Heart3DViewer = dynamic(() => import('@/components/specialty/Heart3DViewer'), { ssr: false });
+import ProblemsEditor from '@/components/specialty/ProblemsEditor';
+import { HEART_MODEL } from '@/components/specialty/problemModels';
 
 // Shrink a photo/screenshot before upload: OCR does not need more than ~1600px.
 function downscale(file, max = 1600) {
@@ -27,28 +25,14 @@ function downscale(file, max = 1600) {
 
 /**
  * Cardiology extras: ECG/Echo image reading with Shafy AI + the interactive 3D heart where the
- * doctor (or the AI suggestions) place problems. `problems` live in the exam values as `heartProblems`.
+ * doctor (or the AI suggestions) place problems. Problems are persistent per patient (see lib/patientProblems.js).
  */
-export default function CardiacHeartSection({ values, problems, setProblems, applyFields, isArabic = true, onInsert }) {
+export default function CardiacHeartSection({ values, store, applyFields, isArabic = true, onInsert }) {
   const t = (ar, en) => (isArabic ? ar : en);
   const lang = isArabic ? 'ar' : 'en';
-  const [selected, setSelected] = React.useState('');
-  const [draft, setDraft] = React.useState({ region: 'lv', type: 'dysfunction', severity: 'moderate', note: '' });
   const [studies, setStudies] = React.useState({}); // kind -> { preview, busy, error, result }
   const [aiSuggestions, setAiSuggestions] = React.useState([]);
 
-  const group = HEART_REGIONS[draft.region]?.group || 'chamber';
-  const allowed = TYPES_BY_GROUP[group];
-  const suggestions = [...suggestHeartProblems(values, problems), ...aiSuggestions]
-    .filter((s) => !problems.some((p) => p.region === s.region && p.type === s.type));
-
-  const pickRegion = (region) => {
-    setSelected(region);
-    if (!region) return;
-    const g = HEART_REGIONS[region].group;
-    setDraft((d) => ({ ...d, region, type: TYPES_BY_GROUP[g].includes(d.type) ? d.type : TYPES_BY_GROUP[g][0] }));
-  };
-  const addProblem = (p) => setProblems([...problems, p]);
 
   const analyze = async (kind, file) => {
     if (!file) return;
@@ -123,45 +107,8 @@ export default function CardiacHeartSection({ values, problems, setProblems, app
       </Box>
 
       <Box>
-        <Typography fontWeight={800} variant="body2" sx={{ mb: 1 }}>{t('مجسم القلب والمشاكل', '3D heart & problems')}</Typography>
-        <Heart3DViewer problems={problems} selected={selected} onSelect={pickRegion} isArabic={isArabic} />
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-          {t('نموذج تشريحي توضيحي لشخص بالغ (BodyParts3D, CC BY 4.0) — للتوضيح والتوثيق فقط، وليس للتشخيص أو القياس. الحاجز بين البطينين شكل تقريبي.',
-            'Illustrative adult anatomical model (BodyParts3D, CC BY 4.0) — for explanation and documentation only, not for diagnosis or measurement. The septum is approximate.')}
-        </Typography>
-        <Stack direction="row" gap={1} useFlexGap flexWrap="wrap" alignItems="center" sx={{ mt: 1.25 }}>
-          <TextField select size="small" label={t('المنطقة', 'Region')} value={draft.region} onChange={(e) => pickRegion(e.target.value)} sx={{ minWidth: 190 }}>
-            {Object.entries(HEART_REGIONS).map(([k, r]) => <MenuItem key={k} value={k}>{r[lang]}</MenuItem>)}
-          </TextField>
-          <TextField select size="small" label={t('المشكلة', 'Problem')} value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value })} sx={{ minWidth: 150 }}>
-            {allowed.map((k) => <MenuItem key={k} value={k}>{PROBLEM_TYPES[k][lang]}</MenuItem>)}
-          </TextField>
-          <TextField select size="small" label={t('الشدة', 'Severity')} value={draft.severity} onChange={(e) => setDraft({ ...draft, severity: e.target.value })} sx={{ minWidth: 110 }}>
-            {Object.entries(SEVERITY).map(([k, s]) => <MenuItem key={k} value={k}>{s[lang]}</MenuItem>)}
-          </TextField>
-          <TextField size="small" label={t('ملاحظة', 'Note')} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} sx={{ flex: 1, minWidth: 140 }} />
-          <Button variant="contained" size="small" onClick={() => { addProblem({ ...draft, note: draft.note.trim() }); setDraft((d) => ({ ...d, note: '' })); }} sx={{ fontWeight: 800 }}>
-            {t('إضافة على المجسم', 'Add to model')}
-          </Button>
-        </Stack>
-
-        {suggestions.length > 0 && (
-          <Stack direction="row" gap={0.75} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>
-            <Typography variant="caption" color="text.secondary" sx={{ alignSelf: 'center' }}>{t('مقترح:', 'Suggested:')}</Typography>
-            {suggestions.map((s) => (
-              <Chip key={`${s.region}-${s.type}`} size="small" clickable variant="outlined" color="secondary" label={`+ ${problemLabel(s, isArabic)}`} onClick={() => addProblem(s)} sx={{ fontWeight: 700 }} />
-            ))}
-          </Stack>
-        )}
-        {problems.length > 0 && (
-          <Stack direction="row" gap={0.75} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>
-            {problems.map((p, i) => (
-              <Chip key={`${p.region}-${p.type}-${i}`} size="small" label={problemLabel(p, isArabic)}
-                onClick={() => setSelected(p.region)} onDelete={() => setProblems(problems.filter((_, j) => j !== i))}
-                sx={{ fontWeight: 700, color: '#fff', bgcolor: SEVERITY[p.severity]?.color || '#dc2626', '& .MuiChip-deleteIcon': { color: 'rgba(255,255,255,.8)' } }} />
-            ))}
-          </Stack>
-        )}
+        <Typography fontWeight={800} variant="body2" sx={{ mb: 1 }}>{t('مجسم القلب ومشاكل المريض', '3D heart & patient problems')}</Typography>
+        <ProblemsEditor cfg={HEART_MODEL} store={store} values={values} extraSuggestions={aiSuggestions} isArabic={isArabic} />
       </Box>
     </Stack>
   );

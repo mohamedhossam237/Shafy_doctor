@@ -54,6 +54,7 @@ import { updateDoc } from '@/lib/offlineFirestore';
 import { useAuth } from '@/providers/AuthProvider';
 import DentalPatientSummary from '@/components/dental/DentalPatientSummary';
 import SpecialtyPatientSummary from '@/components/specialty/SpecialtyPatientSummary';
+import PatientProblemsCard from '@/components/specialty/PatientProblemsCard';
 import { getSpecialty } from '@/lib/specialties';
 import { dentalAlerts } from '@/lib/dental';
 
@@ -1346,6 +1347,7 @@ export default function PatientDetailsPage() {
 
               {isDentist && <DentalPatientSummary patientId={patient.id} doctorUid={doctorUid} isArabic={isArabic} router={router} />}
               {specialty && <SpecialtyPatientSummary spec={specialty} patientId={patient.id} doctorUid={doctorUid} isArabic={isArabic} />}
+              {specialty?.problemSystem && <PatientProblemsCard spec={specialty} patientId={patient.id} patientName={patient.name || patient.name_ar || ''} doctorUid={doctorUid} isArabic={isArabic} />}
 
               {isDentist && dentalAlerts(patient).map((alert) => (
                 <Alert

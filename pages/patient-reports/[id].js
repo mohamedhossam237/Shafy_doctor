@@ -56,6 +56,9 @@ async function loadJsPdfFromCdn() {
   return window.jspdf?.jsPDF || null;
 }
 
+import SpecialtyReportSection from '@/components/specialty/SpecialtyReportSection';
+import { HEART_MODEL, BODY_MODEL } from '@/components/specialty/problemModels';
+
 export default function PatientReportDetails() {
   const { user, isDentist } = useAuth();
   const router = useRouter();
@@ -132,6 +135,18 @@ export default function PatientReportDetails() {
       ? window.location.origin + router.asPath
       : '';
 
+  // Persistent 3D problems saved with the report (cardiology / internal medicine)
+  const problemLines = (t) => {
+    const snap = row?.specialtySnapshot;
+    const model = snap?.system === 'heart' ? HEART_MODEL : snap?.system === 'organ' ? BODY_MODEL : null;
+    if (!model) return [];
+    const text = (list) => list.map((p) => model.label({ ...p, [model.key]: p.region }, isArabic)).join(isArabic ? '؛ ' : '; ');
+    return [
+      snap.active?.length ? `${t('المشاكل النشطة', 'Active problems')}: ${text(snap.active)}` : null,
+      snap.resolvedThisVisit?.length ? `${t('تم علاجها', 'Treated')}: ${text(snap.resolvedThisVisit)}` : null,
+    ].filter(Boolean);
+  };
+
   // WhatsApp (free, 1-tap) — sends text + link to this report page
   const shareToWhatsApp = () => {
     const t = isArabic ? (sAr, sEn) => sAr : (sAr, sEn) => sEn;
@@ -143,6 +158,7 @@ export default function PatientReportDetails() {
       `${t('النوع', 'Type')}: ${typeTxt}${categoryTxt ? ` • ${categoryTxt}` : ''}`,
       fee > 0 ? `${t('الرسوم', 'Fee')}: ${fee}` : null,
       notes ? `${t('ملاحظات', 'Notes')}: ${notes}` : null,
+      ...problemLines(t),
       '',
       t('رابط التقرير', 'Report link') + `: ${currentUrl || ''}`
     ].filter(Boolean);
@@ -313,6 +329,8 @@ export default function PatientReportDetails() {
                   {isArabic ? 'التاريخ: ' : 'Date: '}{dateTxt}
                 </Typography>
               </Paper>
+
+              <SpecialtyReportSection snapshot={row.specialtySnapshot} isArabic={isArabic} />
 
               {/* Meta grid */}
               <Grid container spacing={2} sx={{ mt: 1 }}>

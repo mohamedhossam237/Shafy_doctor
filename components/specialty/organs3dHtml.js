@@ -38,7 +38,7 @@ try {
 const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
 const { ConvexGeometry } = await import('three/addons/geometries/ConvexGeometry.js');
 const NAMES = { thyroid:'الغدة الدرقية (شكل تقريبي)', rlung:'الرئة اليمنى (الشعب الهوائية والأوعية)', llung:'الرئة اليسرى (الشعب الهوائية والأوعية)', heart:'القلب', liver:'الكبد', gallbladder:'المرارة', stomach:'المعدة', spleen:'الطحال (شكل تقريبي)', pancreas:'البنكرياس', rkidney:'الكلية اليمنى', lkidney:'الكلية اليسرى', intestine:'الأمعاء الدقيقة', colon:'القولون', bladder:'المثانة' };
-const SEV = { mild: 0xf59e0b, moderate: 0xf97316, severe: 0xdc2626 };
+const SEV = { resolved: 0x16a34a, mild: 0xf59e0b, moderate: 0xf97316, severe: 0xdc2626 };
 const BASE = { thyroid:0xd98a3d, rlung:0x8fc1dd, llung:0x8fc1dd, heart:0xc93a56, liver:0x9a4531, gallbladder:0x5aa05a, stomach:0xe49aa0, spleen:0x7a3b8c, pancreas:0xe3b45a, rkidney:0xb2503f, lkidney:0xb2503f, intestine:0xe8a2a8, colon:0xc08a63, bladder:0xe3d078 };
 const BIG = ['rlung','llung','liver','intestine','colon'];
 const SMALL = ['thyroid','gallbladder','pancreas','spleen','rkidney','lkidney','bladder','heart','stomach'];
@@ -60,7 +60,7 @@ const regions = {}; const pickables = [];
 const markers = new THREE.Group(); body.add(markers);
 let problems = [], selected = '', spin = false, shellOn = true, xray = false, shell = null;
 const tip = document.getElementById('tip');
-const order = ['mild', 'moderate', 'severe'];
+const order = ['resolved', 'mild', 'moderate', 'severe'];
 
 function register(name, mesh) {
   mesh.userData.organ = name; pickables.push(mesh);

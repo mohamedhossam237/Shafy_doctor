@@ -49,6 +49,7 @@ import { EgyptianDrugHelperStrip } from '@/components/ai/EgyptianDrugHelper';
 import { dentalNotePrompt } from '@/components/dental/visitPrompts';
 import { isDentistProfile, dentalAlerts } from '@/lib/dental';
 import { detectSpecialty, getSpecialty, specialtyVisits, medAlerts } from '@/lib/specialties';
+import { usePatientProblems, problemsSnapshot } from '@/lib/patientProblems';
 import StepFlow from '@/components/ui/StepFlow';
 import ClinicalNoteFields from '@/components/clinical/ClinicalNoteFields';
 import { useDentalRecords } from '@/lib/dentalRecords';
@@ -137,6 +138,7 @@ export default function VisitPage() {
   const ownsAppt = !!uid && appt?.id === appointmentId && [appt?.doctorId, appt?.doctorUID, appt?.doctorUid].includes(uid);
   const dentist = isDentistProfile(doctor) && ownsAppt;
   const spec = !dentist && ownsAppt ? getSpecialty(detectSpecialty(doctor)) : null;
+  const patientProblems = usePatientProblems({ doctorUid: spec?.problemSystem ? uid : null, patientId: appt?.patientId || appt?.patientUid || appt?.patientID || null, system: spec?.problemSystem });
   const prevVisit = React.useMemo(() => {
     const last = spec ? specialtyVisits(history, spec.key, uid)[0] : null;
     return last ? { values: last.specialtyData.values, date: last.date } : null;
@@ -453,6 +455,7 @@ export default function VisitPage() {
           date: now.toISOString(),
           dateStr: todayYMD,
           source: 'visit_screen',
+          ...(spec?.problemSystem && patientProblems.rows.length ? { specialtySnapshot: { key: spec.key, system: spec.problemSystem, ...problemsSnapshot(patientProblems.rows, appointmentId) } } : {}),
         };
         const firstSave = !savedReportId;
         if (savedReportId) {
@@ -764,6 +767,10 @@ export default function VisitPage() {
                 weight={vitals.weight || patient?.weight}
                 initialValues={appt.specialtyData?.key === spec.key ? appt.specialtyData.values : undefined}
                 previous={prevVisit}
+                patientId={patientId}
+                doctorUid={uid}
+                appointmentId={appt.id}
+                onProblemsChange={() => setDirty(true)}
                 patientName={patient?.name || patient?.name_ar || appt.patientName || ''}
                 doctorName={doctor?.name_ar || doctor?.name_en || ''}
                 onSave={async (values) => {
