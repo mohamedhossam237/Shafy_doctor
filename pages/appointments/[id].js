@@ -40,8 +40,6 @@ import { updateDoc } from '@/lib/offlineFirestore';
 import { dentalBookingLabel, getAppointmentTypeInfo } from '@/lib/appointmentUtils';
 import AppointmentQueueCard from '@/components/clinic/AppointmentQueueCard';
 import AttachmentsGallery from '@/components/clinic/AttachmentsGallery';
-import DentalCasePanel from '@/components/dental/DentalCasePanel';
-import { useAuth } from '@/providers/AuthProvider';
 
 /* ---------- helpers ---------- */
 const toDate = (v) => (v?.toDate ? v.toDate() : new Date(v));
@@ -133,7 +131,6 @@ function getRelationLabel(relation, isArabic) {
 export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
   const router = useRouter();
   const { id } = router.query || {};
-  const { isDentist, doctorUid, profile } = useAuth();
   const isAr = React.useMemo(() => {
     const q = router?.query || {};
     if (q.lang) return String(q.lang).toLowerCase().startsWith('ar');
@@ -261,9 +258,6 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
   const grandTotal = price + extraTotal;
   const clinicId = appt?.clinicId || appt?.clinicID;
   const clinicLabel = clinics.find((c) => c.id === clinicId)?.[isAr ? 'name_ar' : 'name_en'];
-  const patientId = getPatientId(appt);
-  const showDentalFile = isDentist && doctorUid && appt?.id === id && patientId &&
-    [appt.doctorUID, appt.doctorId, appt.doctorUid].includes(doctorUid);
 
   /* ---------- UI ---------- */
   if (loading)
@@ -405,20 +399,6 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
           </Stack>
 
           {appt ? <AppointmentQueueCard appointment={appt} isArabic={isAr} /> : null}
-
-          {showDentalFile ? (
-            <DentalCasePanel
-              key={appt.id}
-              patientId={patientId}
-              patientName={appt.patientName || ''}
-              doctorUid={doctorUid}
-              doctor={profile}
-              isArabic={isAr}
-              appointmentId={appt.id}
-              appointment={appt}
-              editable
-            />
-          ) : null}
 
           {/* Main Card */}
           <Paper elevation={2} sx={{ p: 3, borderRadius: 3 }}>

@@ -388,7 +388,7 @@ export default function DentalCasePanel({
             <Typography id="appointment-dental-file-title" component="h2" variant="h6">
               {t('ملف الأسنان الكامل', 'Full dental file')}{patientName && ` · ${patientName}`}
             </Typography>
-            <Button onClick={() => setFile(null)}>{t('العودة لتفاصيل الموعد', 'Back to appointment details')}</Button>
+            <Button onClick={() => setFile(null)}>{t('العودة لصفحة الكشف', 'Back to visit screen')}</Button>
           </DialogTitle>
           <DialogContent dividers sx={{ px: { xs: 1.5, sm: 3 } }}>
             {file && <Box dir="rtl" sx={{ maxWidth: 1200, mx: 'auto' }}>
