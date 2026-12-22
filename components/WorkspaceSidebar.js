@@ -2,10 +2,11 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Avatar } from '@mui/material';
 import FocusTrap from '@mui/material/Unstable_TrapFocus';
-import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
+
+import { ShafyNavIcon } from '@/components/AskShafy/ShafyMascot';
 
 export default function WorkspaceSidebar({
   isArabic, brandName, logoSrc, doctorName, clinicName, avatarUrl, doctorInitial,
@@ -57,7 +58,7 @@ export default function WorkspaceSidebar({
 
         <nav id="workspace-navigation" className="workspace-navigation" aria-label={t('أقسام التطبيق', 'App sections')}>
           <div className="workspace-sidebar-assistant">
-            {renderLink({ href: '/ask-shafy', label: t('اسأل شافي', 'Ask Shafy'), icon: AutoAwesomeRoundedIcon, featured: true })}
+            {renderLink({ href: '/ask-shafy', label: t('شافي AI', 'Shafy AI'), icon: ShafyNavIcon, featured: true })}
           </div>
           {[
             { key: 'care', title: t('العمل السريري', 'Patient care'), items: care },

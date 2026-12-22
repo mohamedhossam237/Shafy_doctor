@@ -11,7 +11,7 @@ import SpaceDashboardRoundedIcon from '@mui/icons-material/SpaceDashboardRounded
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
 import PeopleAltRoundedIcon from '@mui/icons-material/PeopleAltRounded';
 import DescriptionRoundedIcon from '@mui/icons-material/DescriptionRounded';
-import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
+import { ShafyNavIcon } from '@/components/AskShafy/ShafyMascot';
 import BarChartRoundedIcon from '@mui/icons-material/BarChartRounded';
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import BiotechRoundedIcon from '@mui/icons-material/BiotechRounded';
@@ -581,7 +581,7 @@ export default function AppLayout({
                 border: '1px solid var(--brand-200)',
               }}
             >
-              <AutoAwesomeRoundedIcon sx={{ fontSize: 21 }} />
+              <ShafyNavIcon />
               <span>{isArabic ? 'شافي AI' : 'Shafy AI'}</span>
             </Link>
 

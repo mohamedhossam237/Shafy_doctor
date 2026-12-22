@@ -362,6 +362,7 @@ async function handleRequest(req) {
       // Set by the Ask Shafy chat: it can show confirmation cards, so action requests may be proposed.
       enable_actions = false,
       selected_patient_id = null,
+      action_set = 1, // which actions the client can show
       context_patient_id = null, // the patient whose file the chat was opened from
 
       // TTS/STT controls
@@ -508,8 +509,9 @@ async function handleRequest(req) {
           selectedPatientId: selected_patient_id || context_patient_id ? String(selected_patient_id || context_patient_id) : null,
           callModel: callAgentModel,
           data: agentData({ uid: user.uid, idToken }),
+          newerTools: Number(action_set) >= 2,
         });
-        if (out.handled) return json({ ok: true, agent: true, text: out.text, proposals: out.proposals, choices: out.choices, sources: [], citations: [] });
+        if (out.handled) return json({ ok: true, agent: true, text: out.text, steps: out.steps, proposals: out.proposals, links: out.links, choices: out.choices, sources: [], citations: [] });
       } catch (e) {
         console.error('[ask-shafy] agent failed:', e?.status || e?.name);
         return json({ error: isArabic ? 'شافي ماقدرش يجهّز العملية دلوقتي، ومفيش حاجة اتغيرت. جرّب تاني.' : 'Shafy could not prepare this action. Nothing was changed. Please try again.' }, 502);

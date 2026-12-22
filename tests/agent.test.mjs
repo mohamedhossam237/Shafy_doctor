@@ -175,3 +175,34 @@ test('checking a card again after an edit gives the same values', () => {
   const add = checkArgs('add_patient', { name: 'سارة أحمد', phone: '01000000000', age: '30' }, NOW).args;
   assert.deepEqual(checkArgs('add_patient', add, NOW).args, add);
 });
+
+test('a missed appointment can be marked today, never ahead of time', async () => {
+  const mark = (currentDate, status = 'no_show') => play([{ tool_calls: [call('set_appointment_status', { patient: 'منى', status, currentDate })] }], { message: 'منى ماجتش' });
+  const today = await mark('2026-12-22');
+  assert.deepEqual([today.proposals[0].target.appointmentId, today.proposals[0].args], ['a1', { status: 'no_show' }]);
+  assert.match((await mark('2026-12-23')).text, /لسه/);
+  assert.match((await mark('2026-12-22', 'confirmed')).text, /متأكد بالفعل/);
+  assert.equal(wantsAction('منى ماجتش النهارده'), true);
+  assert.equal(checkArgs('set_appointment_status', { status: 'completed' }, NOW).error, 'bad_status');
+});
+
+test('opens a page or a patient file without proposing a change', async () => {
+  const file = await play([{ tool_calls: [call('open_page', { page: 'patient', patient: 'منى' })] }], { message: 'افتح ملف منى' });
+  assert.deepEqual([file.links[0].href, file.proposals.length, file.text], ['/patients/p2', 0, '']);
+  const page = await play([{ tool_calls: [call('open_page', { page: 'finance' })] }], { message: 'افتح المالية' });
+  assert.equal(page.links[0].href, '/finance/daily');
+  const same = await play([{ tool_calls: [call('open_page', { page: 'patient', patient: 'احمد سمير' })] }], { message: 'افتح ملف أحمد سمير' });
+  assert.equal(same.choices.length, 2);
+});
+
+test('the steps shown are lookups that happened, and older apps are not offered new actions', async () => {
+  const booking = [{ tool_calls: [call('book_appointment', { patient: 'محمد علي', date: '2026-12-23', time: '18:00' })] }];
+  const r = await play(booking, { message: 'احجز لمحمد علي بكرة 6' });
+  assert.equal(r.steps.length, 2);
+  assert.match(r.steps[0], /محمد علي حسن/);
+  assert.match(r.steps[1], /2026-12-23/);
+  let offered;
+  const old = await runAgent({ message: 'افتح المالية', now: NOW, data, newerTools: false, callModel: async (_, tools) => { offered = tools.map((x) => x.function.name); return { tool_calls: [call('open_page', { page: 'finance' })] }; } });
+  assert.equal(offered.includes('open_page'), false);
+  assert.equal(old.links.length, 0);
+});

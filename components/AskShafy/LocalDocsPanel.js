@@ -6,7 +6,6 @@ import * as React from 'react';
 import {
   Alert, Box, Button, Chip, LinearProgress, Stack, Switch, Tooltip, Typography,
 } from '@mui/material';
-import { alpha } from '@mui/material/styles';
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded';
 import SyncRoundedIcon from '@mui/icons-material/SyncRounded';
 import LinkOffRoundedIcon from '@mui/icons-material/LinkOffRounded';
@@ -98,13 +97,7 @@ export default function LocalDocsPanel({ uid, isArabic, indexRef, enabled, onEna
   const needsReconnect = connected && status.source === 'handle' && status.permission !== 'granted';
 
   return (
-    <Box
-      sx={{
-        px: 2, py: 1.25, borderRadius: 3,
-        border: (th) => `1px solid ${alpha(th.palette.divider, 0.6)}`,
-        bgcolor: (th) => alpha(th.palette.background.paper, 0.7),
-      }}
-    >
+    <Box component="section">
       <input
         ref={fileInputRef}
         type="file"
@@ -114,30 +107,29 @@ export default function LocalDocsPanel({ uid, isArabic, indexRef, enabled, onEna
         directory=""
         onChange={onFiles}
       />
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }} justifyContent="space-between">
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
-          <FolderOpenRoundedIcon color="primary" />
+      <Stack gap={1.25}>
+        <Stack direction="row" sx={{ minWidth: 0 }}>
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="subtitle2" fontWeight={800} noWrap>
+            <Typography component="h2" sx={{ fontSize: '0.98rem', fontWeight: 900, mb: 0.5, overflowWrap: 'anywhere' }}>
               {connected
                 ? t(`ملفات Word من مجلد «${status.folderName}»`, `Word files from “${status.folderName}”`)
-                : t('اسأل شافي من ملفات Word على جهازك', 'Ask Shafy about the Word files on your computer')}
+                : t('ملفات Word على جهازك', 'Word files on your computer')}
             </Typography>
-            <Stack direction="row" spacing={0.75} alignItems="center">
-              <LockRoundedIcon sx={{ fontSize: 13, color: 'text.secondary' }} />
+            <Stack direction="row" gap={0.75} alignItems="flex-start">
+              <LockRoundedIcon sx={{ fontSize: 14, color: 'text.secondary', mt: '3px' }} />
               <Typography variant="caption" color="text.secondary">
                 {connected
                   ? t(
-                    `${status.files} ملف • ${status.chunks} فقرة • الفهرسة على جهازك، وبيتبعت لشافي بس أقرب الفقرات لسؤالك`,
-                    `${status.files} files • ${status.chunks} passages • indexed on this device; only the passages closest to your question are sent`
+                    `${status.files} ملف و${status.chunks} فقرة. الفهرسة على جهازك، وبيتبعت لشافي بس أقرب الفقرات لسؤالك`,
+                    `${status.files} files, ${status.chunks} passages. Indexed on this device; only the passages closest to your question are sent`
                   )
-                  : t('الملفات بتتقري وتتفهرس على جهازك ومش بتترفع.', 'Files are read and indexed on this device and never uploaded.')}
+                  : t('اختار مجلد وشافي يجاوب منه. الملفات بتتقري على جهازك، وبيتبعت بس أقرب الفقرات لسؤالك.', 'Choose a folder and Shafy can answer from it. Files are read on this device; only the passages closest to your question are sent.')}
               </Typography>
             </Stack>
           </Box>
         </Stack>
 
-        <Stack direction="row" spacing={1} alignItems="center" flexShrink={0}>
+        <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
           {connected && (
             <Tooltip title={t('استخدام ملفاتي في الإجابات', 'Use my files in answers')}>
               <Switch size="small" checked={enabled} onChange={(e) => onEnabledChange(e.target.checked)} />
@@ -154,7 +146,7 @@ export default function LocalDocsPanel({ uid, isArabic, indexRef, enabled, onEna
               {t('تحديث', 'Refresh')}
             </Button>
           ) : null}
-          <Button size="small" variant={connected ? 'text' : 'contained'} startIcon={<FolderOpenRoundedIcon />}
+          <Button size="small" variant={connected ? 'text' : 'outlined'} startIcon={<FolderOpenRoundedIcon />}
             disabled={busy || !indexReady} onClick={pick}>
             {connected
               ? (status.source === 'files' ? t('اختيار المجلد لتحديثه', 'Pick folder to refresh') : t('تغيير المجلد', 'Change folder'))

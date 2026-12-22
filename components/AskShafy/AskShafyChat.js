@@ -2,16 +2,15 @@
 'use client';
 
 import * as React from 'react';
+import { useRouter } from 'next/router';
 import {
-  Alert, Avatar, Box, Button, Chip, CircularProgress, IconButton, Paper, Snackbar,
-  Stack, TextField, Tooltip, Typography, alpha,
+  Alert, Avatar, Box, Button, Chip, CircularProgress, IconButton, Snackbar,
+  Stack, Switch, TextField, Tooltip, Typography, alpha,
 } from '@mui/material';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
 import MicRoundedIcon from '@mui/icons-material/MicRounded';
 import StopRoundedIcon from '@mui/icons-material/StopRounded';
-import VolumeUpRoundedIcon from '@mui/icons-material/VolumeUpRounded';
-import VolumeOffRoundedIcon from '@mui/icons-material/VolumeOffRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
@@ -19,14 +18,20 @@ import PauseRoundedIcon from '@mui/icons-material/PauseRounded';
 import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
 import AddCommentRoundedIcon from '@mui/icons-material/AddCommentRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import StorageRoundedIcon from '@mui/icons-material/StorageRounded';
-import VerifiedUserRoundedIcon from '@mui/icons-material/VerifiedUserRounded';
 import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
-import EventNoteRoundedIcon from '@mui/icons-material/EventNoteRounded';
-import MedicalServicesRoundedIcon from '@mui/icons-material/MedicalServicesRounded';
-import ChatRoundedIcon from '@mui/icons-material/ChatRounded';
+import EventAvailableRoundedIcon from '@mui/icons-material/EventAvailableRounded';
+import EventRepeatRoundedIcon from '@mui/icons-material/EventRepeatRounded';
+import EventBusyRoundedIcon from '@mui/icons-material/EventBusyRounded';
+import PersonAddAltRoundedIcon from '@mui/icons-material/PersonAddAltRounded';
+import EditNoteRoundedIcon from '@mui/icons-material/EditNoteRounded';
+import MedicationRoundedIcon from '@mui/icons-material/MedicationRounded';
+import WhatsAppIcon from '@mui/icons-material/WhatsApp';
+import FolderSharedRoundedIcon from '@mui/icons-material/FolderSharedRounded';
+import HourglassTopRoundedIcon from '@mui/icons-material/HourglassTopRounded';
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
+import BlockRoundedIcon from '@mui/icons-material/BlockRounded';
+import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
-import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import DescriptionRoundedIcon from '@mui/icons-material/DescriptionRounded';
 import LocalDocsPanel from '@/components/AskShafy/LocalDocsPanel';
 import { useAuth } from '@/providers/AuthProvider';
@@ -34,77 +39,46 @@ import { useAuth } from '@/providers/AuthProvider';
 import { auth } from '@/lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import ChatMarkdown, { dirOf } from './ChatMarkdown';
-import ActionCard, { proposalSummary } from './ActionCard';
+import ActionCard, { ACTION_TITLES, proposalSummary } from './ActionCard';
+import ShafyMascot from './ShafyMascot';
+import styles from './AskShafy.module.css';
 import { executeProposal } from '@/lib/agent/execute';
+import { wantsAction } from '@/lib/agent/run';
 
-const ACTION_SUGGESTIONS = {
-  icon: CheckRoundedIcon, en: 'Get things done', ar: 'نفّذ شغل',
-  items: [
-    { en: 'What free slots do I have tomorrow?', ar: 'إيه المواعيد الفاضية عندي بكرة؟' },
-    { en: 'Add a new patient', ar: 'ضيف مريض جديد' },
-  ],
-};
+// [name, sentence put in the message box, example shown]. The parts in [brackets] are blanks the doctor fills in.
+const COMMANDS = [
+  { icon: EventAvailableRoundedIcon, ar: ['احجز ميعاد', 'احجز للمريض [اسم المريض] بكرة الساعة [6 مساءً]', 'احجز لمنى بكرة الساعة 6 مساءً'], en: ['Book an appointment', 'Book [patient name] tomorrow at [6 pm]', 'Book Mona tomorrow at 6 pm'] },
+  { icon: EventRepeatRoundedIcon, ar: ['انقل أو الغي ميعاد', 'انقل ميعاد [اسم المريض] ليوم [الخميس] الساعة [7 مساءً]', 'انقل ميعاد منى ليوم الخميس الساعة 7 مساءً'], en: ['Move or cancel an appointment', 'Move [patient name] to [Thursday] at [7 pm]', 'Move Mona to Thursday at 7 pm'] },
+  { icon: EventBusyRoundedIcon, ar: ['سجّل إن المريض ماجاش', '[اسم المريض] ماجاش النهارده', 'منى ماجتش النهارده'], en: ['Record a no-show', 'Mark [patient name] as no-show today', 'Mona did not come today'] },
+  { icon: PersonAddAltRoundedIcon, ar: ['ضيف مريض جديد', 'ضيف مريض جديد [الاسم] تليفونه [رقم التليفون]', 'ضيف سارة أحمد، تليفونها 01…'], en: ['Add a patient', 'Add a new patient [name], phone [number]', 'Add Sara Ahmed, phone 01…'] },
+  { icon: MedicationRoundedIcon, ar: ['اكتب روشتة أو تقرير', 'اكتب روشتة للمريض [اسم المريض]: [الدواء والجرعة والمدة]', 'اكتب روشتة لمنى: أوجمنتين 1 جم'], en: ['Write a prescription or report', 'Write a prescription for [patient name]: [drug, dose, duration]', 'Write Mona a prescription: Augmentin 1 g'] },
+  { icon: EditNoteRoundedIcon, ar: ['حدّث ملف مريض', 'ضيف حساسية [بنسلين] للمريض [اسم المريض]', 'ضيف حساسية بنسلين لمنى'], en: ['Update a patient file', 'Add [penicillin] allergy to [patient name]', 'Add a penicillin allergy to Mona'] },
+  { icon: WhatsAppIcon, ar: ['جهّز رسالة واتساب', 'ابعت واتساب للمريض [اسم المريض] [فكّره بميعاده بكرة]', 'ابعت واتساب لمنى فكّرها بميعادها'], en: ['Prepare a WhatsApp message', 'Send [patient name] a WhatsApp: [reminder for tomorrow]', 'Send Mona a reminder on WhatsApp'] },
+  { icon: FolderSharedRoundedIcon, ar: ['افتح ملف أو صفحة', 'افتح ملف [اسم المريض]', 'افتح ملف منى'], en: ['Open a file or page', 'Open the file of [patient name]', 'Open Mona’s file'] },
+];
+const BLANK = /\[[^\]]+\]/;
 
-const SUGGESTIONS = [
-  {
-    icon: EventNoteRoundedIcon, en: 'Your clinic', ar: 'عيادتك',
-    items: [
-      { en: 'Summarize my day: today\'s appointments and anything I should watch', ar: 'لخّص يومي: مواعيد النهارده وأي حاجة محتاج أنتبه لها' },
-      { en: 'Which patients have abnormal lab results this month?', ar: 'مين من المرضى عنده نتائج تحاليل غير طبيعية الشهر ده؟' },
-      { en: 'What are my most common diagnoses and prescriptions?', ar: 'إيه أكتر التشخيصات والأدوية اللي بكتبها؟' },
-      { en: 'How much did I earn this month?', ar: 'دخلي كام الشهر ده؟' },
-    ],
-  },
-  {
-    icon: MedicalServicesRoundedIcon, en: 'Medical questions', ar: 'أسئلة طبية',
-    items: [
-      { en: 'First-line treatment for type 2 diabetes with hypertension', ar: 'العلاج الأول لمريض سكر من النوع التاني وعنده ضغط' },
-      { en: 'Metformin dosing and contraindications', ar: 'جرعة الميتفورمين وموانع استخدامه' },
-      { en: 'Red flags for headache in adults', ar: 'العلامات الخطيرة في الصداع عند الكبار' },
-    ],
-  },
-  {
-    icon: ChatRoundedIcon, en: 'Messages', ar: 'رسائل',
-    items: [
-      { en: 'Write a WhatsApp reminder for tomorrow\'s patients', ar: 'اكتب رسالة واتساب تذكير لمرضى بكرة' },
-    ],
-  },
-  ACTION_SUGGESTIONS,
+const QUESTIONS = [
+  { en: 'What free slots do I have tomorrow?', ar: 'إيه المواعيد الفاضية عندي بكرة؟' },
+  { en: 'Summarize my day: today\'s appointments and anything I should watch', ar: 'لخّص يومي: مواعيد النهارده وأي حاجة محتاج أنتبه لها' },
+  { en: 'How much did I earn this month?', ar: 'دخلي كام الشهر ده؟' },
+  { en: 'Which patients have abnormal lab results this month?', ar: 'مين من المرضى عنده نتائج تحاليل غير طبيعية الشهر ده؟' },
+  { en: 'Metformin dosing and contraindications', ar: 'جرعة الميتفورمين وموانع استخدامه' },
+];
+const DENTAL_QUESTIONS = [
+  { en: 'What free slots do I have tomorrow?', ar: 'إيه المواعيد الفاضية عندي بكرة؟' },
+  { en: 'Summarize my dental procedures booked for today', ar: 'لخّص إجراءات الأسنان المحجوزة النهارده' },
+  { en: 'Break down this month’s revenue by dental procedure', ar: 'حلّل إيراد الشهر حسب إجراء الأسنان' },
+  { en: 'Find guidelines for dental extraction in patients taking anticoagulants', ar: 'هات إرشادات خلع الأسنان لمرضى أدوية السيولة من المصادر' },
+  { en: 'Explain dental implants and bridges in simple terms for a patient', ar: 'اشرح للمريض الزرعة والجسر بكلام بسيط' },
 ];
 
+const ACTION_LOADING = { en: 'Finding the records and preparing the action…', ar: 'بدوّر على السجلات وبجهّز العملية…' };
 const LOADING_STEPS = [
   { en: 'Reading your clinic records…', ar: 'بقرأ سجلات العيادة…' },
   { en: 'Checking trusted medical sources…', ar: 'بدوّر في المصادر الطبية الموثوقة…' },
   { en: 'Writing the answer…', ar: 'بكتب الإجابة…' },
 ];
-
-const DENTAL_SUGGESTIONS = [
-  {
-    icon: EventNoteRoundedIcon, en: 'Dental clinic', ar: 'عيادة الأسنان',
-    items: [
-      { en: 'Summarize my dental procedures booked for today', ar: 'لخّص إجراءات الأسنان المحجوزة النهارده' },
-      { en: 'Break down this month’s revenue by dental procedure', ar: 'حلّل إيراد الشهر حسب إجراء الأسنان' },
-    ],
-  },
-  {
-    icon: MedicalServicesRoundedIcon, en: 'Clinical dentistry', ar: 'مساعد أسنان سريري',
-    items: [
-      { en: 'What should I assess in a patient with spontaneous tooth pain?', ar: 'إيه اللي أقيّمه مع مريض عنده ألم تلقائي في سن؟' },
-      { en: 'Find guidelines for dental extraction in patients taking anticoagulants', ar: 'هات إرشادات خلع الأسنان لمرضى أدوية السيولة من المصادر' },
-      { en: 'Find prescribing guidance on acute dental abscess and penicillin allergy', ar: 'هات إرشادات وصف الدواء لخراج الأسنان مع حساسية البنسلين من المصادر' },
-      { en: 'What should I review before selecting dental anesthesia for a cardiac patient?', ar: 'أراجع إيه قبل اختيار التخدير الموضعي لمريض قلب؟' },
-    ],
-  },
-  {
-    icon: ChatRoundedIcon, en: 'Patient communication', ar: 'التواصل مع المرضى',
-    items: [
-      { en: 'Draft a WhatsApp reminder for a dental recall', ar: 'اكتب مسودة واتساب للتذكير بالمراجعة الدورية للأسنان' },
-      { en: 'Explain dental implants and bridges in simple terms for a patient', ar: 'اشرح للمريض الزرعة والجسر بكلام بسيط' },
-    ],
-  },
-];
-
-DENTAL_SUGGESTIONS.push(ACTION_SUGGESTIONS);
 
 const storageKey = (uid) => `shafy-doctor-ask:${uid}`;
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -115,7 +89,7 @@ function SourcesPanel({ sources, t }) {
   if (!shown.length) return null;
   return (
     <Box sx={{ mt: 1.25, pt: 1.25, borderTop: '1px dashed', borderColor: 'divider' }}>
-      <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mb: 0.75 }}>
+      <Stack direction="row" gap={0.75} alignItems="center" sx={{ mb: 0.75 }}>
         <MenuBookRoundedIcon sx={{ fontSize: 16, color: 'success.main' }} />
         <Typography variant="caption" fontWeight={800} color="text.secondary">
           {cited.length ? t('Trusted sources cited', 'المصادر الموثوقة المستخدمة') : t('Further reading from trusted sources', 'للاستزادة من مصادر موثوقة')}
@@ -127,7 +101,7 @@ function SourcesPanel({ sources, t }) {
             key={s.url}
             component="a" href={s.url} target="_blank" rel="noopener noreferrer" dir="ltr"
             sx={{
-              display: 'flex', gap: 1, alignItems: 'flex-start', p: 1, borderRadius: 2, textDecoration: 'none',
+              display: 'flex', gap: 1, alignItems: 'flex-start', p: 1, borderRadius: '10px', textDecoration: 'none',
               bgcolor: (th) => alpha(th.palette.primary.main, 0.04),
               border: (th) => `1px solid ${alpha(th.palette.primary.main, 0.12)}`,
               transition: 'all .15s ease',
@@ -151,6 +125,7 @@ function SourcesPanel({ sources, t }) {
 
 export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQuestion = '' }) {
   const { isDentist } = useAuth();
+  const router = useRouter();
   const isArabic = lang ? lang === 'ar' : isArabicProp !== false;
   const apiLang = isArabic ? 'ar' : 'en';
   const t = (en, ar) => (isArabic ? ar : en);
@@ -170,6 +145,10 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
   const [voiceReplies, setVoiceReplies] = React.useState(false);
   const [playingId, setPlayingId] = React.useState(null);
   const [copiedId, setCopiedId] = React.useState(null);
+  const [asideOpen, setAsideOpen] = React.useState(false);
+  const [preparing, setPreparing] = React.useState(false); // the current request is an action, not a question
+  const [runningAll, setRunningAll] = React.useState(false);
+  const confirmers = React.useRef(new Map()); // proposal id → its card's own confirm
 
   const scrollRef = React.useRef(null);
   const inputRef = React.useRef(null);
@@ -222,8 +201,11 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
 
   React.useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  }, [messages, busy]);
+    if (!el) return;
+    // The latest request goes to the top, so its reply is read from the start. Confirming a card does not move the page.
+    const mine = [...el.querySelectorAll('[data-mine]')].at(-1);
+    el.scrollTo(mine ? { top: el.scrollTop + mine.getBoundingClientRect().top - el.getBoundingClientRect().top - 16, behavior: 'smooth' } : { top: 0 });
+  }, [messages.length, busy]);
 
   // Show progress through the stages while waiting.
   React.useEffect(() => {
@@ -265,6 +247,7 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
     }));
     setMessages([...before, { id: newId(), role: 'user', text: shown, images: ocrTexts.length, at: Date.now() }]);
     setFailed(null);
+    setPreparing(Boolean(patientChoice) || (!ocrTexts.length && wantsAction(shown, history)));
     setBusy(true);
     try {
       // Search the doctor's Word files on this device; only the best passages go with the question.
@@ -284,7 +267,7 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           message: shown, ocrTexts, lang: apiLang, history, enable_rag: useSources, enable_tts: voiceReplies,
-          localDocuments: localSources, enable_actions: true, selected_patient_id: patientChoice,
+          localDocuments: localSources, enable_actions: true, action_set: 2, selected_patient_id: patientChoice,
         }),
       });
       const j = await r.json().catch(() => ({}));
@@ -298,8 +281,10 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
         localSources: localSources.filter((s) => j.text.includes(`[${s.ref}]`)),
         data: j.data || { unavailable: true },
         audio,
-        ...(j.agent ? { agent: true, data: null, question: shown, proposals: j.proposals || [], choices: j.choices || null, selectedPatientId: patientChoice } : {}),
+        ...(j.agent ? { agent: true, data: null, question: shown, proposals: j.proposals || [], choices: j.choices || null, steps: j.steps || [], links: j.links || [], selectedPatientId: patientChoice } : {}),
       }]);
+      // "Open Mona's file" goes straight there. Not for a question carried in the address, which would run again on Back.
+      if (j.links?.length === 1 && !j.proposals?.length && !j.text && !initialQuestion) router.push(withLang(j.links[0].href));
       if (audio) playAudio(id, audio);
     } catch (e) {
       setFailed({ question: shown, ocrTexts, before, selectedPatientId });
@@ -309,6 +294,8 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
     }
   }, [messages, apiLang, useSources, voiceReplies, playAudio, localEnabled, localReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const withLang = (href) => `${href}?lang=${apiLang}`;
+
   // A question passed from another page (e.g. /ask-shafy?q=...).
   React.useEffect(() => {
     if (askedInitial.current || !initialQuestion || !user?.uid) return;
@@ -316,9 +303,22 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
     ask(initialQuestion, [], []);
   }, [initialQuestion, user?.uid, ask]);
 
+  /** Selects the first blank of a command. False when nothing is left to fill in. */
+  const selectBlank = (value) => {
+    const blank = value.match(BLANK);
+    if (!blank) return false;
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(blank.index, blank.index + blank[0].length);
+    });
+    return true;
+  };
+  const fillCommand = (sentence) => { setText(sentence); selectBlank(sentence); };
+
   const send = () => {
     if (busy || ocrBusy || transcribing) return;
     if (recording) { recorderRef.current?.stop(); return; }
+    if (selectBlank(text)) return;
     const ocrTexts = attachments.map((a) => a.text).filter(Boolean);
     if (!text.trim() && !ocrTexts.length) { inputRef.current?.focus(); return; }
     ask(text, ocrTexts);
@@ -409,299 +409,314 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
   const timeOf = (at) => (at ? new Intl.DateTimeFormat(isArabic ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date(at)) : '');
   const fmtTime = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
-  const BotAvatar = ({ error }) => (
-    <Avatar
-      src={error ? undefined : '/Ai_logo.png'}
-      sx={{
-        width: 34, height: 34, flexShrink: 0,
-        bgcolor: error ? 'error.main' : '#fff',
-        border: (th) => `2px solid ${alpha(error ? th.palette.error.main : th.palette.primary.main, 0.2)}`,
-        boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
-      }}
-    >
-      {error ? <WarningAmberRoundedIcon fontSize="small" /> : null}
-    </Avatar>
-  );
+  const actions = messages.flatMap((m) => m.proposals || []);
+  const waiting = actions.filter((p) => p.status === 'pending').length;
+  const shafyState = busy || runningAll ? 'working' : waiting ? 'waiting' : 'idle';
+  const loading = preparing ? ACTION_LOADING : LOADING_STEPS[!useSources && loadingStep === 1 ? 0 : loadingStep];
+  const statusText = busy ? t(loading.en, loading.ar)
+    : waiting ? t(`${waiting} waiting for your confirmation`, waiting === 1 ? 'عملية واحدة مستنية تأكيدك' : waiting === 2 ? 'عمليتين مستنيين تأكيدك' : `${waiting} عمليات مستنية تأكيدك`)
+      : t('Ready', 'جاهز');
+
+  /** Runs, one by one, the cards that have no warning. WhatsApp needs the doctor's own click to open. */
+  const batchOf = (m) => (m.proposals || []).filter((p) => p.status === 'pending' && !p.warning && p.type !== 'draft_whatsapp');
+  const confirmAll = async (m) => {
+    setRunningAll(true);
+    for (const p of batchOf(m)) await confirmers.current.get(p.id)?.();
+    setRunningAll(false);
+  };
+  const showAction = (id) => {
+    setAsideOpen(false);
+    document.getElementById(`action-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
   return (
-    <Box dir={isArabic ? 'rtl' : 'ltr'} sx={{ height: { xs: 'calc(100dvh - 230px)', md: 'calc(100dvh - 300px)' }, minHeight: 520, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-      {/* Toolbar */}
-      <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} flexWrap="wrap" useFlexGap>
-        <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
-          <Chip size="small" icon={<StorageRoundedIcon />} label={t('Reads your clinic data', 'بيقرأ بيانات عيادتك')}
-            sx={{ fontWeight: 700, bgcolor: (th) => alpha(th.palette.primary.main, 0.08), color: 'primary.dark', '& .MuiChip-icon': { color: 'primary.main' } }} />
-          <Tooltip title={t('Search MedlinePlus, PubMed reviews & guidelines and FDA drug labels for medical questions', 'البحث في MedlinePlus ومراجعات وإرشادات PubMed ونشرات أدوية FDA للأسئلة الطبية')}>
-            <Chip size="small" icon={<VerifiedUserRoundedIcon />} clickable onClick={() => setUseSources((v) => !v)}
-              label={useSources ? t('Trusted sources: on', 'المصادر الموثوقة: شغّالة') : t('Trusted sources: off', 'المصادر الموثوقة: مقفولة')}
-              variant={useSources ? 'filled' : 'outlined'}
-              sx={{ fontWeight: 700, ...(useSources && { bgcolor: (th) => alpha(th.palette.success.main, 0.12), color: 'success.dark', '& .MuiChip-icon': { color: 'success.main' } }) }} />
-          </Tooltip>
-        </Stack>
-        <Stack direction="row" spacing={0.5} alignItems="center">
-          <Tooltip title={voiceReplies ? t('Voice replies on', 'الرد الصوتي شغّال') : t('Voice replies off', 'الرد الصوتي مقفول')}>
-            <IconButton size="small" onClick={() => setVoiceReplies((v) => !v)} color={voiceReplies ? 'primary' : 'default'}>
-              {voiceReplies ? <VolumeUpRoundedIcon fontSize="small" /> : <VolumeOffRoundedIcon fontSize="small" />}
-            </IconButton>
-          </Tooltip>
-          <Button size="small" startIcon={<AddCommentRoundedIcon />} onClick={newChat} disabled={busy || empty} sx={{ fontWeight: 700, textTransform: 'none' }}>
-            {t('New chat', 'محادثة جديدة')}
-          </Button>
-        </Stack>
-      </Stack>
+    <div dir={isArabic ? 'rtl' : 'ltr'} className={styles.shell}>
+      <section className={styles.main} aria-label={t('Shafy AI', 'شافي AI')}>
+        <header className={styles.head}>
+          <span className={styles.headFace}><ShafyMascot size={42} state={shafyState} /></span>
+          <div className={styles.headText}>
+            <div className={styles.headName}>{t('Shafy AI', 'شافي AI')}</div>
+            <div className={styles.headState} data-state={shafyState} role="status">{statusText}</div>
+          </div>
+          {!empty && (
+            <Button size="small" startIcon={<AddCommentRoundedIcon />} onClick={newChat} disabled={busy || runningAll}>
+              {t('New chat', 'محادثة جديدة')}
+            </Button>
+          )}
+          <IconButton className={styles.asideToggle} onClick={() => setAsideOpen((v) => !v)} aria-expanded={asideOpen} aria-controls="shafy-aside" aria-label={t('Actions and settings', 'العمليات والإعدادات')}>
+            {asideOpen ? <CloseRoundedIcon /> : <TuneRoundedIcon />}
+          </IconButton>
+        </header>
 
-      <LocalDocsPanel
-        uid={user?.uid}
-        isArabic={isArabic}
-        indexRef={localIndexRef}
-        enabled={localEnabled}
-        onEnabledChange={changeLocalEnabled}
-        onReadyChange={setLocalReady}
-      />
-
-      {/* Conversation */}
-      <Paper ref={scrollRef} elevation={0} sx={{
-        flex: 1, overflowY: 'auto', p: { xs: 1.5, sm: 2.5 }, borderRadius: 4,
-        border: (th) => `1px solid ${alpha(th.palette.divider, 0.7)}`,
-        background: (th) => `linear-gradient(180deg, ${alpha(th.palette.primary.main, 0.025)} 0%, ${th.palette.background.paper} 220px)`,
-      }}>
-        {empty && !busy ? (
-          <Stack alignItems="center" sx={{ maxWidth: 760, mx: 'auto', py: { xs: 1, sm: 3 } }} spacing={2.5}>
-            <Avatar src="/Ai_logo.png" sx={{ width: 64, height: 64, bgcolor: '#fff', boxShadow: '0 10px 30px rgba(37, 99, 235, 0.18)' }} />
-            <Box textAlign="center">
-              <Typography variant="h6" fontWeight={900}>{t('How can I help you today, doctor?', 'أقدر أساعدك في إيه النهارده يا دكتور؟')}</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: 560 }}>
-                {t(
-                  'Ask about your patients, appointments, reports and income — mention a patient\'s name or phone to get their full history. Medical answers cite trusted sources.',
-                  'اسأل عن مرضاك ومواعيدك وتقاريرك ودخلك — اكتب اسم المريض أو رقمه وهجيب لك تاريخه كامل. والإجابات الطبية بتكون من مصادر موثوقة.',
-                )}
-              </Typography>
-            </Box>
-            <Box sx={{ width: '100%', display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' } }}>
-              {(isDentist ? DENTAL_SUGGESTIONS : SUGGESTIONS).map((group) => (
-                <Box key={group.en} sx={{ p: 1.5, borderRadius: 3, border: (th) => `1px solid ${alpha(th.palette.divider, 0.8)}`, bgcolor: 'background.paper' }}>
-                  <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mb: 1 }}>
-                    <group.icon sx={{ fontSize: 18, color: 'primary.main' }} />
-                    <Typography variant="caption" fontWeight={800} color="text.secondary">{t(group.en, group.ar)}</Typography>
-                  </Stack>
-                  <Stack spacing={0.75}>
-                    {group.items.map((s) => (
-                      <Box key={s.en} component="button" type="button" onClick={() => ask(t(s.en, s.ar))}
-                        sx={{
-                          all: 'unset', cursor: 'pointer', p: 1, borderRadius: 2, fontSize: '0.85rem', lineHeight: 1.45, color: 'text.primary',
-                          bgcolor: (th) => alpha(th.palette.primary.main, 0.04),
-                          '&:hover, &:focus-visible': { bgcolor: (th) => alpha(th.palette.primary.main, 0.1) },
-                        }}>
-                        {t(s.en, s.ar)}
-                      </Box>
-                    ))}
-                  </Stack>
-                </Box>
-              ))}
-            </Box>
-          </Stack>
-        ) : (
-          <Stack spacing={2.25} sx={{ maxWidth: 900, mx: 'auto' }}>
-            {messages.map((m, i) => {
-              const mine = m.role === 'user';
-              if (mine) {
+        <div ref={scrollRef} className={styles.scroll}>
+          {empty && !busy ? (
+            <div className={styles.start}>
+              <div>
+                <h2 className={styles.startTitle}>{t('Tell me what needs doing, doctor.', 'قولّي أعمل إيه يا دكتور')}</h2>
+                <p className={styles.startLead}>
+                  {t('I find the patient, check your appointments and prepare everything. You review and confirm; nothing is saved before that.',
+                    'بدوّر على المريض وبراجع مواعيدك وبجهّز كل حاجة، وإنت بتراجع وتأكّد. مفيش حاجة بتتحفظ قبل تأكيدك.')}
+                </p>
+              </div>
+              <div className={styles.stage}><ShafyMascot variant="full" size={176} /></div>
+              <ul className={styles.commands}>
+                {COMMANDS.map((c) => {
+                  const [name, say, example] = isArabic ? c.ar : c.en;
+                  return (
+                    <li key={c.en[0]}>
+                      <button type="button" className={styles.command} onClick={() => fillCommand(say)}>
+                        <c.icon />
+                        <span>
+                          <span className={styles.commandName}>{name}</span>
+                          <span className={styles.commandSay}>{example}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className={styles.asks}>
+                <div className={styles.asksTitle}>{t('Or ask me', 'أو اسألني')}</div>
+                <div className={styles.askRow}>
+                  {(isDentist ? DENTAL_QUESTIONS : QUESTIONS).map((q) => (
+                    <button key={q.en} type="button" className={styles.askBtn} onClick={() => ask(t(q.en, q.ar))}>{t(q.en, q.ar)}</button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className={styles.thread}>
+              {messages.map((m, i) => {
+                const last = i === messages.length - 1;
+                if (m.role === 'user') {
+                  return (
+                    <div key={m.id || i} className={styles.mine} data-mine dir={dirOf(m.text)}>
+                      {m.text}
+                      {m.images ? <span className={styles.mineNote}>{t('with image', 'مع صورة')}</span> : null}
+                    </div>
+                  );
+                }
+                const batch = m.agent ? batchOf(m) : [];
                 return (
-                  <Stack key={m.id || i} alignItems="flex-end" sx={{ animation: 'askIn .25s ease' }}>
-                    <Box sx={{
-                      maxWidth: { xs: '88%', md: '75%' }, px: 2, py: 1.25, borderRadius: 3, borderEndEndRadius: 6,
-                      color: '#fff', background: (th) => `linear-gradient(135deg, ${th.palette.primary.main}, ${th.palette.primary.dark})`,
-                      boxShadow: '0 8px 20px rgba(37, 99, 235, 0.22)',
-                    }}>
-                      <Typography dir={dirOf(m.text)} sx={{ whiteSpace: 'pre-wrap', fontSize: '0.95rem', lineHeight: 1.6 }}>{m.text}</Typography>
-                    </Box>
-                    <Typography variant="caption" color="text.disabled" sx={{ mt: 0.4, px: 0.5 }}>
-                      {m.images ? `${t('with image', 'مع صورة')} · ` : ''}{timeOf(m.at)}
-                    </Typography>
-                  </Stack>
-                );
-              }
-              return (
-                <Stack key={m.id || i} direction="row" spacing={1.25} alignItems="flex-start" sx={{ animation: 'askIn .25s ease' }}>
-                  <BotAvatar error={m.error} />
-                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Box sx={{
-                      px: { xs: 1.75, sm: 2.25 }, py: 1.5, borderRadius: 3, borderStartStartRadius: 6,
-                      bgcolor: m.error ? (th) => alpha(th.palette.error.main, 0.05) : 'background.paper',
-                      border: (th) => `1px solid ${m.error ? alpha(th.palette.error.main, 0.3) : alpha(th.palette.divider, 0.9)}`,
-                      boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
-                    }}>
+                  <div key={m.id || i} className={styles.reply}>
+                    <span className={`${styles.face}${m.error ? ` ${styles.faceError}` : ''}`}><ShafyMascot size={35} state={m.error || (m.proposals || []).some((p) => p.status === 'pending') ? 'waiting' : 'idle'} /></span>
+                    <div className={styles.replyBody}>
+                      {m.steps?.length > 0 && (
+                        <ul className={styles.steps} aria-label={t('What Shafy did', 'اللي شافي عمله')}>
+                          {m.steps.map((x) => <li key={x}><CheckRoundedIcon />{x}</li>)}
+                        </ul>
+                      )}
                       {m.error
-                        ? <Typography dir={dirOf(m.text)} color="error.dark" sx={{ fontSize: '0.95rem' }}>{m.text}</Typography>
+                        ? <Typography dir={dirOf(m.text)} color="error.dark" fontWeight={600}>{m.text}</Typography>
                         : m.text ? <ChatMarkdown text={m.text} sources={m.sources} /> : null}
                       {m.agent && (
-                        <Stack spacing={1.25}>
-                          {m.proposals.length > 0 && <Typography fontWeight={700}>{t('Review and confirm:', 'راجع وأكّد:')}</Typography>}
+                        <div className={styles.cards}>
                           {m.proposals.map((p) => (
-                            <ActionCard key={p.id} proposal={p} isArabic={isArabic} onChange={(next) => updateProposal(m.id, next)} execute={(x) => executeProposal(x, auth.currentUser?.uid)} />
+                            <div key={p.id} id={`action-${p.id}`}>
+                              <ActionCard proposal={p} isArabic={isArabic} onChange={(next) => updateProposal(m.id, next)} execute={(x) => executeProposal(x, auth.currentUser?.uid)}
+                                registerConfirm={(fn) => { if (fn) confirmers.current.set(p.id, fn); else confirmers.current.delete(p.id); }} />
+                            </div>
                           ))}
+                          {batch.length > 1 && (
+                            <div className={styles.batch}>
+                              <Button variant="contained" onClick={() => confirmAll(m)} disabled={runningAll}>
+                                {runningAll ? <CircularProgress size={18} color="inherit" /> : t(`Confirm all ${batch.length}`, `أكّد الـ${batch.length} مع بعض`)}
+                              </Button>
+                              {m.proposals.some((p) => p.status === 'pending' && p.warning) && <Typography variant="body2" color="text.secondary">{t('The ones with a warning are confirmed on their own.', 'اللي عليه تنبيه بتأكّده لوحده.')}</Typography>}
+                            </div>
+                          )}
+                          {m.links?.length > 0 && (
+                            <Stack direction="row" gap={1} flexWrap="wrap">
+                              {m.links.map((l) => <Button key={l.href} variant="outlined" startIcon={<OpenInNewRoundedIcon />} onClick={() => router.push(withLang(l.href))}>{t(`Open ${l.label}`, `افتح ${l.label}`)}</Button>)}
+                            </Stack>
+                          )}
                           {m.choices?.length > 0 && (
                             <>
-                              <Typography fontWeight={700}>{t('Which patient do you mean?', 'تقصد أنهي مريض؟')}</Typography>
-                              <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>
+                              <Typography fontWeight={800}>{t('Which patient do you mean?', 'تقصد أنهي مريض؟')}</Typography>
+                              <Stack direction="row" flexWrap="wrap" gap={1}>
                                 {m.choices.map((c) => (
-                                  <Button key={c.id} size="small" variant="outlined" disabled={busy || i !== messages.length - 1} onClick={() => ask(m.question, [], messages.slice(0, -2), c.id)}>
-                                    {c.name}{c.age != null ? ` · ${c.age} ${t('y', 'سنة')}` : ''}{c.phoneEnd ? ` · …${c.phoneEnd}` : ''}
+                                  <Button key={c.id} variant="outlined" disabled={busy || !last} onClick={() => ask(m.question, [], messages.slice(0, -2), c.id)}>
+                                    {c.name}{c.age != null ? `، ${c.age} ${t('y', 'سنة')}` : ''}{c.phoneEnd ? ` (\u2066…${c.phoneEnd}\u2069)` : ''}
                                   </Button>
                                 ))}
                               </Stack>
                             </>
                           )}
-                          {!m.proposals.length && <Typography variant="caption" color="text.secondary">{t('Nothing was changed.', 'لسه مفيش حاجة اتغيرت.')}</Typography>}
-                        </Stack>
+                        </div>
                       )}
-                      {!m.error && m.sources?.length > 0 && <SourcesPanel sources={m.sources} t={t} />}
-                      {/* Passages from the doctor's own Word files that the answer cites */}
-                      {!m.error && m.localSources?.length > 0 && (
-                        <Stack spacing={0.75} sx={{ mt: 1.5, pt: 1, borderTop: (th) => `1px dashed ${alpha(th.palette.divider, 0.8)}` }}>
-                          <Typography variant="caption" fontWeight={800} color="text.secondary">
-                            {t('From your files on this device:', 'من ملفاتك على الجهاز:')}
+                {!m.error && m.sources?.length > 0 && <SourcesPanel sources={m.sources} t={t} />}
+                {/* Passages from the doctor's own Word files that the answer cites */}
+                {!m.error && m.localSources?.length > 0 && (
+                  <Stack spacing={0.75} sx={{ mt: 1.5, pt: 1, borderTop: (th) => `1px dashed ${alpha(th.palette.divider, 0.8)}` }}>
+                    <Typography variant="caption" fontWeight={800} color="text.secondary">
+                      {t('From your files on this device:', 'من ملفاتك على الجهاز:')}
+                    </Typography>
+                    {m.localSources.map((s) => (
+                      <Tooltip key={s.ref} title={<span style={{ whiteSpace: 'pre-wrap' }}>{s.text}</span>} placement="top">
+                        <Stack direction="row" gap={0.75} alignItems="flex-start" sx={{ cursor: 'help' }}>
+                          <DescriptionRoundedIcon sx={{ fontSize: 16, color: 'primary.main', mt: '2px' }} />
+                          <Typography variant="caption" sx={{ lineHeight: 1.5 }}>
+                            <b>[{s.ref}] {s.file}</b> — {s.text.length > 140 ? `${s.text.slice(0, 140)}…` : s.text}
                           </Typography>
-                          {m.localSources.map((s) => (
-                            <Tooltip key={s.ref} title={<span style={{ whiteSpace: 'pre-wrap' }}>{s.text}</span>} placement="top">
-                              <Stack direction="row" spacing={0.75} alignItems="flex-start" sx={{ cursor: 'help' }}>
-                                <DescriptionRoundedIcon sx={{ fontSize: 16, color: 'primary.main', mt: '2px' }} />
-                                <Typography variant="caption" sx={{ lineHeight: 1.5 }}>
-                                  <b>[{s.ref}] {s.file}</b> — {s.text.length > 140 ? `${s.text.slice(0, 140)}…` : s.text}
-                                </Typography>
-                              </Stack>
-                            </Tooltip>
-                          ))}
                         </Stack>
-                      )}
-                    </Box>
-                    <Stack direction="row" alignItems="center" spacing={0.25} flexWrap="wrap" sx={{ mt: 0.5 }}>
-                      {!m.error && (
-                        <>
+                      </Tooltip>
+                    ))}
+                  </Stack>
+                )}
+                      <div className={styles.replyTools}>
+                        {!m.error && m.text && (
                           <Tooltip title={copiedId === m.id ? t('Copied', 'اتنسخ') : t('Copy', 'نسخ')}>
-                            <IconButton size="small" onClick={() => copy(m.id, m.text)}>
+                            <IconButton size="small" aria-label={t('Copy', 'نسخ')} onClick={() => copy(m.id, m.text)}>
                               {copiedId === m.id ? <CheckRoundedIcon sx={{ fontSize: 16 }} color="success" /> : <ContentCopyRoundedIcon sx={{ fontSize: 16 }} />}
                             </IconButton>
                           </Tooltip>
-                          {m.audio && (
-                            <Tooltip title={t('Play', 'تشغيل')}>
-                              <IconButton size="small" onClick={() => playAudio(m.id, m.audio)} color={playingId === m.id ? 'primary' : 'default'}>
-                                {playingId === m.id ? <PauseRoundedIcon sx={{ fontSize: 18 }} /> : <PlayArrowRoundedIcon sx={{ fontSize: 18 }} />}
-                              </IconButton>
-                            </Tooltip>
-                          )}
-                        </>
-                      )}
-                      {m.error && i === messages.length - 1 && failed && (
-                        <Button size="small" startIcon={<ReplayRoundedIcon />} onClick={() => ask(failed.question, failed.ocrTexts, failed.before, failed.selectedPatientId)} disabled={busy} sx={{ textTransform: 'none', fontWeight: 700 }}>
-                          {t('Try again', 'حاول تاني')}
-                        </Button>
-                      )}
-                      {!m.error && m.data && (
-                        <Typography variant="caption" sx={{ px: 0.5, color: m.data.unavailable ? 'warning.dark' : 'text.secondary' }}>
-                          {m.data.unavailable
-                            ? t('⚠ Clinic records could not be loaded for this answer.', '⚠ مقدرتش أحمّل بيانات العيادة للإجابة دي.')
-                            : t(
-                              `Used: ${m.data.patients} patients · ${m.data.reports} reports · ${m.data.appointments} appointments${m.data.matchedPatients ? ` · ${m.data.matchedPatients} patient file(s) opened` : ''}`,
-                              `استخدمت: ${m.data.patients} مريض · ${m.data.reports} تقرير · ${m.data.appointments} موعد${m.data.matchedPatients ? ` · فتحت ملف ${m.data.matchedPatients} مريض` : ''}`,
-                            )}
-                          {' · '}{timeOf(m.at)}
-                        </Typography>
-                      )}
-                    </Stack>
-                  </Box>
-                </Stack>
-              );
-            })}
+                        )}
+                        {m.audio && (
+                          <Tooltip title={t('Play', 'تشغيل')}>
+                            <IconButton size="small" aria-label={t('Play', 'تشغيل')} onClick={() => playAudio(m.id, m.audio)} color={playingId === m.id ? 'primary' : 'default'}>
+                              {playingId === m.id ? <PauseRoundedIcon sx={{ fontSize: 18 }} /> : <PlayArrowRoundedIcon sx={{ fontSize: 18 }} />}
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                        {m.error && last && failed && (
+                          <Button size="small" startIcon={<ReplayRoundedIcon />} onClick={() => ask(failed.question, failed.ocrTexts, failed.before, failed.selectedPatientId)} disabled={busy}>
+                            {t('Try again', 'حاول تاني')}
+                          </Button>
+                        )}
+                        {!m.error && m.data && (
+                          <span>
+                            {m.data.unavailable
+                              ? t('Clinic records could not be loaded for this answer.', 'مقدرتش أحمّل بيانات العيادة للإجابة دي.')
+                              : t(`Read ${m.data.patients} patients, ${m.data.reports} reports and ${m.data.appointments} appointments`,
+                                `قريت ${m.data.patients} مريض و${m.data.reports} تقرير و${m.data.appointments} موعد`)}
+                          </span>
+                        )}
+                        <span>{timeOf(m.at)}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
 
-            {busy && (
-              <Stack direction="row" spacing={1.25} alignItems="center">
-                <BotAvatar />
-                <Box sx={{ px: 2, py: 1.25, borderRadius: 3, border: (th) => `1px solid ${alpha(th.palette.primary.main, 0.18)}`, bgcolor: 'background.paper', display: 'inline-flex', alignItems: 'center', gap: 1.25 }}>
-                  <Box sx={{
-                    display: 'flex', gap: 0.5,
-                    '& span': { width: 6, height: 6, borderRadius: '50%', bgcolor: 'primary.main', animation: 'askDot 1.4s infinite ease-in-out both' },
-                    '& span:nth-of-type(2)': { animationDelay: '.2s' }, '& span:nth-of-type(3)': { animationDelay: '.4s' },
-                  }}><span /><span /><span /></Box>
-                  <Typography variant="body2" color="text.secondary" fontWeight={600}>
-                    {(() => { const step = LOADING_STEPS[!useSources && loadingStep === 1 ? 0 : loadingStep]; return t(step.en, step.ar); })()}
-                  </Typography>
-                </Box>
-              </Stack>
-            )}
-          </Stack>
-        )}
-      </Paper>
+              {busy && (
+                <div className={styles.reply}>
+                  <span className={styles.face}><ShafyMascot size={35} state="working" /></span>
+                  <div className={`${styles.replyBody} ${styles.working}`}>{t(loading.en, loading.ar)}</div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
-      {!!attachments.length && (
-        <Stack direction="row" gap={1} flexWrap="wrap">
-          {attachments.map((a) => (
-            <Chip key={a.id}
-              avatar={<Avatar variant="rounded" src={a.url} />}
-              label={a.status === 'reading' ? t('Reading image…', 'بقرأ الصورة…') : a.status === 'failed' ? t('Unreadable', 'مش مقروءة') : a.name}
-              color={a.status === 'failed' ? 'warning' : 'default'}
-              icon={a.status === 'reading' ? <CircularProgress size={14} /> : undefined}
-              onDelete={() => setAttachments((prev) => prev.filter((x) => x.id !== a.id))}
-              deleteIcon={<CloseRoundedIcon />} />
-          ))}
-        </Stack>
-      )}
+        <div className={styles.dock}>
+          {!!attachments.length && (
+            <div className={styles.files}>
+              {attachments.map((a) => (
+                <Chip key={a.id}
+                  avatar={<Avatar variant="rounded" src={a.url} />}
+                  label={a.status === 'reading' ? t('Reading image…', 'بقرأ الصورة…') : a.status === 'failed' ? t('Unreadable', 'مش مقروءة') : a.name}
+                  color={a.status === 'failed' ? 'warning' : 'default'}
+                  onDelete={() => setAttachments((prev) => prev.filter((x) => x.id !== a.id))}
+                  deleteIcon={<CloseRoundedIcon />} />
+              ))}
+            </div>
+          )}
+          <div className={styles.box}>
+            <Tooltip title={t('Attach an image (lab result, prescription, report)', 'أرفق صورة (نتيجة تحليل، روشتة، تقرير)')}>
+              <span>
+                <IconButton component="label" disabled={busy || recording} color="primary" aria-label={t('Attach an image', 'أرفق صورة')}>
+                  <ImageOutlinedIcon />
+                  <input type="file" hidden accept="image/*" onChange={onPickImage} />
+                </IconButton>
+              </span>
+            </Tooltip>
+            <Tooltip title={recording ? t('Stop recording', 'وقّف التسجيل') : t('Speak', 'اتكلم')}>
+              <span>
+                <IconButton onClick={toggleRecording} disabled={busy || transcribing} color={recording ? 'error' : 'primary'} className={recording ? styles.recording : undefined} aria-label={recording ? t('Stop recording', 'وقّف التسجيل') : t('Speak', 'اتكلم')}>
+                  {transcribing ? <CircularProgress size={20} /> : recording ? <StopRoundedIcon /> : <MicRoundedIcon />}
+                </IconButton>
+              </span>
+            </Tooltip>
+            <TextField
+              inputRef={inputRef}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
+                if (e.key === 'Tab' && !e.shiftKey && selectBlank(text)) e.preventDefault();
+              }}
+              fullWidth multiline minRows={1} maxRows={6} variant="standard"
+              placeholder={recording ? `${t('Listening…', 'بسمعك…')} ${fmtTime(recordingTime)}` : t('Tell Shafy what to do, or ask a question', 'اطلب من شافي ينفّذ حاجة، أو اسأله')}
+              InputProps={{ disableUnderline: true, sx: { py: 1, px: 0.5, fontSize: '1rem' } }}
+              inputProps={{ 'aria-label': t('Message to Shafy', 'رسالتك لشافي') }}
+            />
+            <IconButton onClick={send} disabled={busy || ocrBusy || transcribing || (!recording && !text.trim() && !attachments.some((a) => a.text))}
+              aria-label={t('Send', 'إرسال')}
+              sx={{
+                width: 44, height: 44, borderRadius: '13px', color: '#fff', bgcolor: 'primary.main',
+                '&:hover': { bgcolor: 'primary.dark' },
+                '&.Mui-disabled': { bgcolor: (th) => alpha(th.palette.action.disabled, 0.12), color: 'action.disabled' },
+              }}>
+              {busy ? <CircularProgress size={20} color="inherit" /> : <SendRoundedIcon sx={{ transform: isArabic ? 'scaleX(-1)' : 'none' }} />}
+            </IconButton>
+          </div>
+          <p className={styles.note}>{t('Shafy supports, not replaces, your clinical judgement. Verify doses and critical values.', 'شافي بيساعدك ومش بديل عن قرارك الطبي. راجع الجرعات والقيم المهمة.')}</p>
+        </div>
+      </section>
 
-      {/* Composer */}
-      <Paper elevation={0} sx={{
-        borderRadius: 4, p: 0.75, border: (th) => `1.5px solid ${alpha(th.palette.primary.main, 0.25)}`,
-        boxShadow: '0 10px 30px rgba(15, 23, 42, 0.08)', bgcolor: 'background.paper',
-        '&:focus-within': { borderColor: 'primary.main' },
-      }}>
-        <Stack direction="row" spacing={0.5} alignItems="flex-end">
-          <Tooltip title={t('Attach an image (lab result, prescription, report)', 'أرفق صورة (نتيجة تحليل، روشتة، تقرير)')}>
-            <span>
-              <IconButton component="label" disabled={busy || recording} color="primary">
-                <ImageOutlinedIcon />
-                <input type="file" hidden accept="image/*" onChange={onPickImage} />
-              </IconButton>
-            </span>
-          </Tooltip>
-          <Tooltip title={recording ? t('Stop recording', 'وقّف التسجيل') : t('Ask by voice', 'اسأل بصوتك')}>
-            <span>
-              <IconButton onClick={toggleRecording} disabled={busy || transcribing} color={recording ? 'error' : 'primary'}
-                sx={recording ? { bgcolor: (th) => alpha(th.palette.error.main, 0.1), animation: 'askPulse 1.2s infinite' } : undefined}>
-                {transcribing ? <CircularProgress size={20} /> : recording ? <StopRoundedIcon /> : <MicRoundedIcon />}
-              </IconButton>
-            </span>
-          </Tooltip>
-          <TextField
-            inputRef={inputRef}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-            fullWidth multiline minRows={1} maxRows={6} variant="standard"
-            placeholder={recording ? `${t('Listening…', 'بسمعك…')} ${fmtTime(recordingTime)}` : t('Ask about a patient, a diagnosis, a drug or your schedule…', 'اسأل عن مريض، تشخيص، دواء أو مواعيدك…')}
-            InputProps={{ disableUnderline: true, sx: { py: 1, px: 0.5, fontSize: '0.95rem' } }}
-          />
-          <IconButton onClick={send} disabled={busy || ocrBusy || transcribing || (!recording && !text.trim() && !attachments.some((a) => a.text))}
-            aria-label={t('Send', 'إرسال')}
-            sx={{
-              width: 44, height: 44, borderRadius: 3, color: '#fff',
-              background: (th) => `linear-gradient(135deg, ${th.palette.primary.main}, ${th.palette.primary.dark})`,
-              '&:hover': { filter: 'brightness(1.08)' },
-              '&.Mui-disabled': { background: (th) => alpha(th.palette.action.disabled, 0.15), color: 'action.disabled' },
-            }}>
-            {busy ? <CircularProgress size={20} color="inherit" /> : <SendRoundedIcon sx={{ transform: isArabic ? 'scaleX(-1)' : 'none' }} />}
-          </IconButton>
-        </Stack>
-      </Paper>
-      <Typography variant="caption" color="text.secondary" textAlign="center">
-        {t('Shafy supports, not replaces, your clinical judgement. Verify doses and critical values.', 'شافي بيساعدك ومش بديل عن قرارك الطبي. راجع الجرعات والقيم المهمة.')}
-      </Typography>
+      <aside id="shafy-aside" className={styles.aside} data-open={asideOpen}>
+        <section>
+          <h2 className={styles.asideTitle}>{t('Actions in this chat', 'عمليات المحادثة')}</h2>
+          {actions.length ? (
+            <ul className={styles.log}>
+              {actions.map((p) => {
+                const [Icon, color, state] = {
+                  done: [CheckCircleRoundedIcon, 'success', t('Done', 'اتنفذت')],
+                  cancelled: [BlockRoundedIcon, 'disabled', t('Dismissed', 'اتجاهلت')],
+                }[p.status] || [HourglassTopRoundedIcon, 'warning', t('Waiting for you', 'مستنية تأكيدك')];
+                return (
+                  <li key={p.id}>
+                    <button type="button" className={styles.logItem} onClick={() => showAction(p.id)}>
+                      <Icon color={color} />
+                      <span>
+                        <strong>{ACTION_TITLES[p.type]?.[isArabic ? 0 : 1]}</strong>
+                        <small>{[p.target?.patientName || p.args?.name, state].filter(Boolean).join(t(', ', '، '))}</small>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className={styles.asideEmpty}>{t('Everything you ask Shafy to do appears here with its status.', 'أي حاجة تطلب من شافي ينفّذها هتظهر هنا بحالتها.')}</p>
+          )}
+        </section>
 
-      <Box component="style">{`
-        @keyframes askIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-        @keyframes askDot { 0%, 80%, 100% { transform: scale(0); opacity: .4; } 40% { transform: scale(1); opacity: 1; } }
-        @keyframes askPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(211,47,47,.35); } 50% { box-shadow: 0 0 0 8px rgba(211,47,47,0); } }
-      `}</Box>
+        <section>
+          <h2 className={styles.asideTitle}>{t('How Shafy answers', 'شافي بيجاوب إزاي')}</h2>
+          <label className={styles.pref}>
+            <span>{t('Trusted medical sources', 'مصادر طبية موثوقة')}<small>MedlinePlus, PubMed, FDA</small></span>
+            <Switch size="small" checked={useSources} onChange={(e) => setUseSources(e.target.checked)} />
+          </label>
+          <label className={styles.pref}>
+            <span>{t('Read answers aloud', 'اقرأ الرد بصوت')}</span>
+            <Switch size="small" checked={voiceReplies} onChange={(e) => setVoiceReplies(e.target.checked)} />
+          </label>
+        </section>
+
+        <LocalDocsPanel
+          uid={user?.uid}
+          isArabic={isArabic}
+          indexRef={localIndexRef}
+          enabled={localEnabled}
+          onEnabledChange={changeLocalEnabled}
+          onReadyChange={setLocalReady}
+        />
+      </aside>
 
       <Snackbar open={snack.open} autoHideDuration={3500} onClose={() => setSnack((s) => ({ ...s, open: false }))} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
         <Alert severity={snack.severity} onClose={() => setSnack((s) => ({ ...s, open: false }))}>{snack.msg}</Alert>
       </Snackbar>
-    </Box>
+    </div>
   );
 }
