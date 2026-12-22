@@ -32,6 +32,7 @@ const ICONS = {
 const ERRORS = {
   slot_taken: ['الميعاد ده اتحجز. اختار وقت تاني.', 'This time was just booked. Choose another.'],
   closed: ['الميعاد ده خلص أو اتلغى بالفعل.', 'This appointment is already finished or cancelled.'],
+  in_visit: ['المريض جوه الكشف دلوقتي.', 'The patient is in the visit now.'],
   changed: ['البيانات اتغيرت من وقت الاقتراح. اطلبها من شافي تاني.', 'This record changed since the proposal. Ask Shafy again.'],
   missing: ['السجل مش موجود أو مش تبعك.', 'The record was not found in your clinic.'],
   offline: ['مفيش نت. ماتنفذش حاجة.', 'You are offline. Nothing was saved.'],

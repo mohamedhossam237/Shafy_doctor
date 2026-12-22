@@ -148,6 +148,8 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
   const [asideOpen, setAsideOpen] = React.useState(false);
   const [preparing, setPreparing] = React.useState(false); // the current request is an action, not a question
   const [runningAll, setRunningAll] = React.useState(false);
+  const onPage = React.useRef(true); // false once the doctor has left; a late reply must not move them
+  React.useEffect(() => { onPage.current = true; return () => { onPage.current = false; }; }, []);
   const confirmers = React.useRef(new Map()); // proposal id → its card's own confirm
 
   const scrollRef = React.useRef(null);
@@ -284,7 +286,7 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
         ...(j.agent ? { agent: true, data: null, question: shown, proposals: j.proposals || [], choices: j.choices || null, steps: j.steps || [], links: j.links || [], selectedPatientId: patientChoice } : {}),
       }]);
       // "Open Mona's file" goes straight there. Not for a question carried in the address, which would run again on Back.
-      if (j.links?.length === 1 && !j.proposals?.length && !j.text && !initialQuestion) router.push(withLang(j.links[0].href));
+      if (j.links?.length === 1 && !j.proposals?.length && !j.text && !initialQuestion && onPage.current) router.push(withLang(j.links[0].href));
       if (audio) playAudio(id, audio);
     } catch (e) {
       setFailed({ question: shown, ocrTexts, before, selectedPatientId });
