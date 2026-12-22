@@ -7,6 +7,7 @@ import {
 import DescriptionIcon from '@mui/icons-material/Description';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import CloseIcon from '@mui/icons-material/Close';
+import { SavedSession } from '@/components/clinic/SessionReportView';
 
 export default function ReportViewDialog({ open, onClose, report, isAr }) {
   if (!open || !report) return null;
@@ -83,6 +84,7 @@ export default function ReportViewDialog({ open, onClose, report, isAr }) {
               <Typography sx={{ whiteSpace: 'pre-wrap' }}>{report.notes}</Typography>
             </>
           )}
+          <SavedSession record={report.sessionRecord} isArabic={isAr} />
         </Stack>
       </DialogContent>
       <DialogActions>

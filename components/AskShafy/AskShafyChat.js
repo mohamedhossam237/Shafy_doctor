@@ -34,6 +34,16 @@ import { useAuth } from '@/providers/AuthProvider';
 import { auth } from '@/lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import ChatMarkdown, { dirOf } from './ChatMarkdown';
+import ActionCard, { proposalSummary } from './ActionCard';
+import { executeProposal } from '@/lib/agent/execute';
+
+const ACTION_SUGGESTIONS = {
+  icon: CheckRoundedIcon, en: 'Get things done', ar: 'نفّذ شغل',
+  items: [
+    { en: 'What free slots do I have tomorrow?', ar: 'إيه المواعيد الفاضية عندي بكرة؟' },
+    { en: 'Add a new patient', ar: 'ضيف مريض جديد' },
+  ],
+};
 
 const SUGGESTIONS = [
   {
@@ -59,6 +69,7 @@ const SUGGESTIONS = [
       { en: 'Write a WhatsApp reminder for tomorrow\'s patients', ar: 'اكتب رسالة واتساب تذكير لمرضى بكرة' },
     ],
   },
+  ACTION_SUGGESTIONS,
 ];
 
 const LOADING_STEPS = [
@@ -92,6 +103,8 @@ const DENTAL_SUGGESTIONS = [
     ],
   },
 ];
+
+DENTAL_SUGGESTIONS.push(ACTION_SUGGESTIONS);
 
 const storageKey = (uid) => `shafy-doctor-ask:${uid}`;
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -233,13 +246,23 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
     el.play().catch(() => setPlayingId(null));
   }, [playingId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ask = React.useCallback(async (question, ocrTexts = [], baseMessages) => {
+  const updateProposal = React.useCallback((messageId, next) => {
+    setMessages((list) => list.map((m) => (m.id === messageId ? { ...m, proposals: m.proposals.map((p) => (p.id === next.id ? next : p)) } : m)));
+  }, []);
+
+  const ask = React.useCallback(async (question, ocrTexts = [], baseMessages, selectedPatientId = null) => {
     const msg = String(question || '').trim();
     if (!msg && !ocrTexts.length) return;
     if (!auth.currentUser) { openSnack(t('Please sign in.', 'يرجى تسجيل الدخول.'), 'warning'); return; }
     const before = baseMessages || messages;
+    // The doctor picked a patient and Shafy only asked a follow-up question: keep that choice for the answer.
+    const lastReply = before.at(-1);
+    const patientChoice = selectedPatientId || (lastReply?.agent && !lastReply.proposals.length ? lastReply.selectedPatientId : null) || null;
     const shown = msg || t('Read the attached image.', 'اقرأ الصورة المرفقة.');
-    const history = before.filter((m) => !m.error).map((m) => ({ role: m.role, text: m.text }));
+    const history = before.filter((m) => !m.error).map((m) => ({
+      role: m.role, agent: Boolean(m.agent),
+      text: [m.text, ...(m.proposals || []).map((p) => proposalSummary(p, isArabic))].filter(Boolean).join('\n'),
+    }));
     setMessages([...before, { id: newId(), role: 'user', text: shown, images: ocrTexts.length, at: Date.now() }]);
     setFailed(null);
     setBusy(true);
@@ -261,7 +284,7 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           message: shown, ocrTexts, lang: apiLang, history, enable_rag: useSources, enable_tts: voiceReplies,
-          localDocuments: localSources,
+          localDocuments: localSources, enable_actions: true, selected_patient_id: patientChoice,
         }),
       });
       const j = await r.json().catch(() => ({}));
@@ -275,10 +298,11 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
         localSources: localSources.filter((s) => j.text.includes(`[${s.ref}]`)),
         data: j.data || { unavailable: true },
         audio,
+        ...(j.agent ? { agent: true, data: null, question: shown, proposals: j.proposals || [], choices: j.choices || null, selectedPatientId: patientChoice } : {}),
       }]);
       if (audio) playAudio(id, audio);
     } catch (e) {
-      setFailed({ question: shown, ocrTexts, before });
+      setFailed({ question: shown, ocrTexts, before, selectedPatientId });
       setMessages((m) => [...m, { id: newId(), role: 'assistant', error: true, text: e?.message || t('Could not complete the request.', 'تعذّر إكمال الطلب.'), at: Date.now() }]);
     } finally {
       setBusy(false);
@@ -507,7 +531,28 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
                     }}>
                       {m.error
                         ? <Typography dir={dirOf(m.text)} color="error.dark" sx={{ fontSize: '0.95rem' }}>{m.text}</Typography>
-                        : <ChatMarkdown text={m.text} sources={m.sources} />}
+                        : m.text ? <ChatMarkdown text={m.text} sources={m.sources} /> : null}
+                      {m.agent && (
+                        <Stack spacing={1.25}>
+                          {m.proposals.length > 0 && <Typography fontWeight={700}>{t('Review and confirm:', 'راجع وأكّد:')}</Typography>}
+                          {m.proposals.map((p) => (
+                            <ActionCard key={p.id} proposal={p} isArabic={isArabic} onChange={(next) => updateProposal(m.id, next)} execute={(x) => executeProposal(x, auth.currentUser?.uid)} />
+                          ))}
+                          {m.choices?.length > 0 && (
+                            <>
+                              <Typography fontWeight={700}>{t('Which patient do you mean?', 'تقصد أنهي مريض؟')}</Typography>
+                              <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>
+                                {m.choices.map((c) => (
+                                  <Button key={c.id} size="small" variant="outlined" disabled={busy || i !== messages.length - 1} onClick={() => ask(m.question, [], messages.slice(0, -2), c.id)}>
+                                    {c.name}{c.age != null ? ` · ${c.age} ${t('y', 'سنة')}` : ''}{c.phoneEnd ? ` · …${c.phoneEnd}` : ''}
+                                  </Button>
+                                ))}
+                              </Stack>
+                            </>
+                          )}
+                          {!m.proposals.length && <Typography variant="caption" color="text.secondary">{t('Nothing was changed.', 'لسه مفيش حاجة اتغيرت.')}</Typography>}
+                        </Stack>
+                      )}
                       {!m.error && m.sources?.length > 0 && <SourcesPanel sources={m.sources} t={t} />}
                       {/* Passages from the doctor's own Word files that the answer cites */}
                       {!m.error && m.localSources?.length > 0 && (
@@ -546,7 +591,7 @@ export default function AskShafyChat({ lang, isArabic: isArabicProp, initialQues
                         </>
                       )}
                       {m.error && i === messages.length - 1 && failed && (
-                        <Button size="small" startIcon={<ReplayRoundedIcon />} onClick={() => ask(failed.question, failed.ocrTexts, failed.before)} disabled={busy} sx={{ textTransform: 'none', fontWeight: 700 }}>
+                        <Button size="small" startIcon={<ReplayRoundedIcon />} onClick={() => ask(failed.question, failed.ocrTexts, failed.before, failed.selectedPatientId)} disabled={busy} sx={{ textTransform: 'none', fontWeight: 700 }}>
                           {t('Try again', 'حاول تاني')}
                         </Button>
                       )}

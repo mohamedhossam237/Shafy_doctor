@@ -56,6 +56,7 @@ async function loadJsPdfFromCdn() {
   return window.jspdf?.jsPDF || null;
 }
 
+import { SavedSession } from '@/components/clinic/SessionReportView';
 import SpecialtyReportSection from '@/components/specialty/SpecialtyReportSection';
 import { HEART_MODEL, BODY_MODEL } from '@/components/specialty/problemModels';
 
@@ -331,6 +332,7 @@ export default function PatientReportDetails() {
               </Paper>
 
               <SpecialtyReportSection snapshot={row.specialtySnapshot} isArabic={isArabic} />
+              {row.sessionRecord ? <Box sx={{ mt: 2 }}><SavedSession record={row.sessionRecord} isArabic={isArabic} /></Box> : null}
 
               {/* Meta grid */}
               <Grid container spacing={2} sx={{ mt: 1 }}>

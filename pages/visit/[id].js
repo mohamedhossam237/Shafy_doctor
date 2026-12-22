@@ -44,6 +44,8 @@ import { findFreeSlots, bookFollowUp, pickClinic, dayLabel } from '@/lib/clinic/
 import { structureDictation, summarizePatient } from '@/lib/clinic/server';
 import AttachmentsGallery from '@/components/clinic/AttachmentsGallery';
 import DictationButton from '@/components/clinic/DictationButton';
+import { clearDraft } from '@/lib/session/draft';
+import { mergeSessions } from '@/lib/session/report';
 import QuickRequests from '@/components/clinic/QuickRequests';
 import { EgyptianDrugHelperStrip } from '@/components/ai/EgyptianDrugHelper';
 import { dentalNotePrompt } from '@/components/dental/visitPrompts';
@@ -56,6 +58,8 @@ import { useDentalRecords } from '@/lib/dentalRecords';
 import { checkMedicationSafetyWeb } from '@/lib/proactiveAI';
 
 // Panels/dialogs open on demand — keep their JS out of the first visit load.
+const SessionRecorder = dynamic(() => import('@/components/clinic/SessionRecorder'), { ssr: false });
+const SavedSession = dynamic(() => import('@/components/clinic/SessionReportView').then((m) => m.SavedSession), { ssr: false });
 const LabTrendAnalyzer = dynamic(() => import('@/components/ai/LabTrendAnalyzer'), { ssr: false });
 const DentalCasePanel = dynamic(() => import('@/components/dental/DentalCasePanel'), { ssr: false });
 const DentalVisitPanel = dynamic(() => import('@/components/dental/DentalVisitPanel'), { ssr: false });
@@ -171,6 +175,9 @@ export default function VisitPage() {
   const [tests, setTests] = React.useState('');
   const [transcript, setTranscript] = React.useState('');
   const [structuring, setStructuring] = React.useState(false);
+  const [sessionRecord, setSessionRecord] = React.useState(null); // reviewed session waiting to be saved with the report
+  const [sessionOpen, setSessionOpen] = React.useState(false);
+  const [dictating, setDictating] = React.useState(false);
   const [sendRx, setSendRx] = React.useState(true);
   const [savedReportId, setSavedReportId] = React.useState(null);
   const [dirty, setDirty] = React.useState(false);
@@ -208,6 +215,7 @@ export default function VisitPage() {
     setNoteTemplate(null);
     setForm({ complaint: '', findings: '', diagnosis: '', plan: '' });
     setMeds([{ ...EMPTY_MED }]);
+    setSessionRecord(null); setSessionOpen(false);
     setTests(''); setTranscript(''); setSavedReportId(null); setDirty(false); setRxUrl(null);
     setRebookDays(null); setSlots(null); setBooked(null); setWaitingNext(false);
     setSummary({ loading: false, text: '', error: '' });
@@ -354,7 +362,7 @@ export default function VisitPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [patient, isArabic, dentist]);
 
-  const hasReport = !!(procedureSummary || form.complaint || form.findings || form.diagnosis || form.plan || meds.some((m) => m.name.trim()) || tests.trim());
+  const hasReport = !!(sessionRecord || procedureSummary || form.complaint || form.findings || form.diagnosis || form.plan || meds.some((m) => m.name.trim()) || tests.trim());
 
   const patientContext = () => {
     const p = patient || {};
@@ -451,6 +459,7 @@ export default function VisitPage() {
           testsList: tests.split(/[،,\n]/).map((x) => x.trim()).filter(Boolean).map((name) => ({ name, notes: '' })),
           clinicalScores: clinicalScores.length ? clinicalScores : null,
           dictation: transcript || null,
+          ...(sessionRecord ? { sessionRecord } : {}),
           createdAt: serverTimestamp(),
           date: now.toISOString(),
           dateStr: todayYMD,
@@ -469,6 +478,7 @@ export default function VisitPage() {
           updatedAt: serverTimestamp(),
         });
         setDirty(false);
+        if (sessionRecord && !sessionOpen) clearDraft(localStorage, uid, appt.id);
         if (firstSave && sendRx && reportData.medicationsList.length) sendPrescription(reportData);
       }
       return true;
@@ -510,6 +520,11 @@ export default function VisitPage() {
   };
 
   const askFinish = (callNext) => {
+    if (sessionOpen) {
+      setStep(visitSteps.findIndex((s) => s.key === 'report'));
+      notify(t('فيه جلسة لسه ما اتضافتش للتقرير. أنهيها أو الغيها الأول.', 'A session has not been added to the report yet. Finish or discard it first.'), 'warning');
+      return;
+    }
     if (!hasReport && !booked) setConfirmFinish({ callNext });
     else finish(callNext);
   };
@@ -738,6 +753,24 @@ export default function VisitPage() {
               isArabic={isArabic}
               sticky={false}
             />
+            {uid && ownsAppt ? (
+              <SessionRecorder
+                key={appt.id}
+                uid={uid}
+                appointmentId={appt.id}
+                isArabic={isArabic}
+                collapsed={activeStep !== 'report'}
+                micBusy={dictating}
+                onOpenChange={setSessionOpen}
+                onApply={(record, text) => {
+                  setSessionRecord((previous) => mergeSessions(previous, record));
+                  if (text) setForm((f) => ({ ...f, complaint: f.complaint ? `${f.complaint}\n${text}` : text }));
+                  setDirty(true);
+                  notify(t('اتضاف للتقرير. راجعه واحفظ.', 'Added to the report. Review it and save.'), 'success');
+                }}
+              />
+            ) : null}
+            {activeStep === 'report' && sessionRecord ? <SavedSession record={sessionRecord} isArabic={isArabic} /> : null}
             {dentist && activeStep === 'dental' && patientId && (
               <DentalCasePanel
                 key={appt.id}
@@ -863,7 +896,7 @@ export default function VisitPage() {
             </Card>
 
             <Card hidden={activeStep !== 'report'} icon={<DescriptionIcon sx={{ color: '#7c3aed' }} />} title={t('التقرير والروشتة', 'Report & prescription')}>
-              <DictationButton onText={onDictated} onError={(m) => notify(m)} isArabic={isArabic} />
+              <DictationButton disabled={sessionOpen} onListeningChange={setDictating} onText={onDictated} onError={(m) => notify(m)} isArabic={isArabic} />
               {structuring ? (
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1.5 }}>
                   <CircularProgress size={18} sx={{ color: '#7c3aed' }} />

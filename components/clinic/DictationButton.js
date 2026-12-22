@@ -13,7 +13,7 @@ const getRecognition = () => {
  * Dictation in Egyptian Arabic (ar-EG) with the browser's speech recognition (Chrome / Edge).
  * Shows the live transcript and hands the full text to `onText` when the doctor stops.
  */
-export default function DictationButton({ onText, onError, isArabic = true }) {
+export default function DictationButton({ onText, onError, onListeningChange, disabled = false, isArabic = true }) {
   const [listening, setListening] = React.useState(false);
   const [interim, setInterim] = React.useState('');
   const [supported, setSupported] = React.useState(true);
@@ -29,6 +29,11 @@ export default function DictationButton({ onText, onError, isArabic = true }) {
     setSupported(!!getRecognition());
     return () => recRef.current?.abort?.();
   }, []);
+
+  const listeningRef = React.useRef(onListeningChange);
+  listeningRef.current = onListeningChange;
+  React.useEffect(() => { listeningRef.current?.(listening); }, [listening]);
+  React.useEffect(() => () => listeningRef.current?.(false), []);
 
   const start = () => {
     const Recognition = getRecognition();
@@ -85,7 +90,7 @@ export default function DictationButton({ onText, onError, isArabic = true }) {
   return (
     <Box>
       <Button
-        fullWidth variant="contained" onClick={listening ? stop : start}
+        fullWidth variant="contained" disabled={disabled && !listening} onClick={listening ? stop : start}
         startIcon={listening ? <StopIcon /> : <MicIcon />}
         sx={{
           py: 1.5, borderRadius: 3, fontWeight: 900, textTransform: 'none',

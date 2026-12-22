@@ -10,10 +10,12 @@
 // Node runtime: answers over the clinic data plus source lookups can take ~30s.
 export const config = { maxDuration: 60, api: { bodyParser: { sizeLimit: '8mb' } } };
 
-import { fanarChat, replyText, GROUNDED_FANAR_MODEL } from '@/lib/askShafy/aiChat';
+import { fanarChat, replyText, GROUNDED_FANAR_MODEL, TOOLS_FANAR_MODEL } from '@/lib/askShafy/aiChat';
 import { addDays, buildDoctorContext, decodeFirestoreFields, matchPatients, whenOf } from '@/lib/askShafy/doctorContext';
 import { planMedicalSearch, trustedSourcesFor } from '@/lib/askShafy/medicalKnowledge';
 import { analyzeFinancialData, formatFinancialSummary } from '@/lib/agents/financialAgent';
+import { runAgent, wantsAction } from '@/lib/agent/run';
+import { FS_BASE, andFilter, dedupe, fieldFilter, getDocument, queryDocs, verifyFirebaseIdToken } from '@/lib/askShafy/firebaseServer';
 
 // ====== Fanar setup ======
 const FANAR_BASE = 'https://api.fanar.qa/v1';
@@ -170,88 +172,7 @@ function extractJson(text) {
   return null;
 }
 
-// ====== Firebase ID token verification (Edge-safe) ======
-import { createRemoteJWKSet, jwtVerify } from 'jose';
-
-const FIREBASE_PROJECT_ID =
-  (process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || '').trim();
-
-const FIREBASE_JWKS_URL = new URL(
-  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
-);
-const JWKS = createRemoteJWKSet(FIREBASE_JWKS_URL);
-
-/** Verifies the ID token. Returns { uid, email?, name? }. Throws on failure. */
-async function verifyFirebaseIdToken(idToken) {
-  if (!FIREBASE_PROJECT_ID) {
-    throw Object.assign(new Error('Missing FIREBASE_PROJECT_ID'), { status: 500 });
-  }
-  const { payload } = await jwtVerify(idToken, JWKS, {
-    issuer: `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`,
-    audience: FIREBASE_PROJECT_ID,
-  });
-  const uid = payload.user_id || payload.sub;
-  if (!uid) throw Object.assign(new Error('Invalid token (no uid/sub)'), { status: 401 });
-  return {
-    uid,
-    email: payload.email || '',
-    name: payload.name || '',
-  };
-}
-
-// ====== Firestore REST (uses user ID token as Bearer) ======
-const FS_BASE = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)`;
-
-/** POST :runQuery with a StructuredQuery */
-async function runQuery(idToken, structuredQuery) {
-  const r = await fetch(`${FS_BASE}/documents:runQuery`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${idToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ structuredQuery }),
-  });
-  if (!r.ok) {
-    const err = await r.text();
-    throw Object.assign(new Error(`Firestore runQuery failed: ${err}`), { status: r.status });
-  }
-  return r.json();
-}
-function fieldFilter(fieldPath, op, stringValue) {
-  return {
-    fieldFilter: {
-      field: { fieldPath },
-      op,
-      value: { stringValue },
-    },
-  };
-}
-
 // ====== Doctor data (read with the doctor's own ID token, so Firestore rules apply) ======
-const unwrapRows = (rows) => (Array.isArray(rows) ? rows : [])
-  .map((x) => x.document)
-  .filter(Boolean)
-  .map((d) => ({ _id: String(d.name || '').split('/').pop(), ...decodeFirestoreFields(d.fields || {}) }));
-const dedupe = (items) => Array.from(new Map(items.map((x) => [x._id, x])).values());
-
-/** Runs a query, retrying without orderBy (missing index); null when the collection cannot be read. */
-async function queryDocs(idToken, { collectionId, where, orderField, limit }) {
-  const base = { from: [{ collectionId }], where, limit };
-  if (orderField) {
-    try {
-      return unwrapRows(await runQuery(idToken, { ...base, orderBy: [{ field: { fieldPath: orderField }, direction: 'DESCENDING' }] }));
-    } catch { /* fall through to unordered */ }
-  }
-  try {
-    return unwrapRows(await runQuery(idToken, base));
-  } catch (e) {
-    console.warn(`[ask-shafy] ${collectionId} query failed:`, e?.status || e?.name || 'Error');
-    return null;
-  }
-}
-const andFilter = (...filters) => ({ compositeFilter: { op: 'AND', filters } });
-
 /**
  * Loads the doctor's profile, patients, reports and appointments and builds the context text.
  * Returns null when none of the clinic records could be read.
@@ -318,6 +239,42 @@ async function loadDoctorContext({ uid, idToken, message }) {
   }
 
   return buildDoctorContext({ doctor, patients, reports, appointments, message, financialSummary });
+}
+
+/** The doctor's own records for the agent, each loaded once per request and only when a tool needs it. */
+function agentData({ uid, idToken }) {
+  const once = (load) => { let p; return () => (p ||= load()); };
+  const both = async (queries) => {
+    const rows = await Promise.all(queries);
+    if (rows.every((r) => r === null)) throw Object.assign(new Error('Clinic records could not be read'), { status: 503 });
+    return dedupe(rows.flatMap((r) => r || []));
+  };
+  const today = whenOf(new Date()).key;
+  const days = Array.from({ length: 30 }, (_, i) => addDays(today, i - 1));
+  const inDays = { fieldFilter: { field: { fieldPath: 'date' }, op: 'IN', value: { arrayValue: { values: days.map((d) => ({ stringValue: d })) } } } };
+  return {
+    doctor: once(async () => (await getDocument(idToken, `doctors/${uid}`)) || {}),
+    patients: once(() => both([
+      queryDocs(idToken, { collectionId: 'patients', where: fieldFilter('registeredBy', 'EQUAL', uid), limit: 2000 }),
+      queryDocs(idToken, { collectionId: 'patients', where: fieldFilter('associatedDoctors', 'ARRAY_CONTAINS', uid), limit: 2000 }),
+    ])),
+    // The next days are read directly, so a doctor with a long history never misses a booked slot.
+    appointments: once(async () => {
+      const near = await Promise.all(['doctorUID', 'doctorId'].map((f) => queryDocs(idToken, { collectionId: 'appointments', where: andFilter(fieldFilter(f, 'EQUAL', uid), inDays), limit: 1000 })));
+      const all = await both(['doctorUID', 'doctorId'].map((f) => queryDocs(idToken, { collectionId: 'appointments', where: fieldFilter(f, 'EQUAL', uid), limit: 2000 })));
+      return dedupe([...near.flatMap((x) => x || []), ...all]);
+    }),
+    reportsOf: async (patientId) => {
+      const rows = await Promise.all(['doctorUID', 'createdBy'].map((f) => queryDocs(idToken, { collectionId: 'reports', where: andFilter(fieldFilter(f, 'EQUAL', uid), fieldFilter('patientID', 'EQUAL', patientId)), limit: 20 })));
+      return dedupe(rows.flatMap((x) => x || [])).sort((a, b) => String(whenOf(b.date || b.createdAt)?.sort || '').localeCompare(String(whenOf(a.date || a.createdAt)?.sort || '')));
+    },
+  };
+}
+
+async function callAgentModel(messages, tools) {
+  const resp = await fanarChat(messages, { model: TOOLS_FANAR_MODEL, tools, max_tokens: 900, temperature: 0, timeoutMs: 20000 });
+  if (!resp.ok) throw Object.assign(new Error('Agent model unavailable'), { status: resp.status });
+  return resp.data?.choices?.[0]?.message || {};
 }
 
 const ASSISTANT_SYSTEM = `
@@ -401,6 +358,10 @@ async function handleRequest(req) {
 
       // NEW: if false, we won't include any server/doctor-wide context
       use_server_context = true,
+
+      // Set by the Ask Shafy chat: it can show confirmation cards, so action requests may be proposed.
+      enable_actions = false,
+      selected_patient_id = null,
 
       // TTS/STT controls
       audioBase64,                  // base64 encoded audio for STT
@@ -535,6 +496,23 @@ async function handleRequest(req) {
       );
       if (!resp.ok) return json({ error: 'AI provider is temporarily unavailable' }, 502);
       return json({ ok: true, model: GROUNDED_FANAR_MODEL, text: replyText(resp), citations: [], sources: [] });
+    }
+
+    // ----- Shafy agent: looks things up and proposes changes; the doctor confirms them on a card -----
+    if (enable_actions && !ocrCombined && (selected_patient_id || wantsAction(userTextCore, Array.isArray(history) ? history : []))) {
+      try {
+        const out = await runAgent({
+          message: userTextCore,
+          history: (Array.isArray(history) ? history : []).filter((t) => ['user', 'assistant'].includes(t?.role) && typeof t.text === 'string' && t.text.trim()),
+          selectedPatientId: selected_patient_id ? String(selected_patient_id) : null,
+          callModel: callAgentModel,
+          data: agentData({ uid: user.uid, idToken }),
+        });
+        if (out.handled) return json({ ok: true, agent: true, text: out.text, proposals: out.proposals, choices: out.choices, sources: [], citations: [] });
+      } catch (e) {
+        console.error('[ask-shafy] agent failed:', e?.status || e?.name);
+        return json({ error: isArabic ? 'شافي ماقدرش يجهّز العملية دلوقتي، ومفيش حاجة اتغيرت. جرّب تاني.' : 'Shafy could not prepare this action. Nothing was changed. Please try again.' }, 502);
+      }
     }
 
     // ----- Ask Shafy: doctor's records + trusted medical sources -----
