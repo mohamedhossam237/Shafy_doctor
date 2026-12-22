@@ -254,10 +254,10 @@ function agentData({ uid, idToken }) {
   const inDays = { fieldFilter: { field: { fieldPath: 'date' }, op: 'IN', value: { arrayValue: { values: days.map((d) => ({ stringValue: d })) } } } };
   return {
     doctor: once(async () => (await getDocument(idToken, `doctors/${uid}`)) || {}),
-    patients: once(() => both([
+    patients: once(async () => (await both([
       queryDocs(idToken, { collectionId: 'patients', where: fieldFilter('registeredBy', 'EQUAL', uid), limit: 2000 }),
       queryDocs(idToken, { collectionId: 'patients', where: fieldFilter('associatedDoctors', 'ARRAY_CONTAINS', uid), limit: 2000 }),
-    ])),
+    ])).filter((p) => !p.mergedInto && !p.isMedicalRep)),
     // The next days are read directly, so a doctor with a long history never misses a booked slot.
     appointments: once(async () => {
       const near = await Promise.all(['doctorUID', 'doctorId'].map((f) => queryDocs(idToken, { collectionId: 'appointments', where: andFilter(fieldFilter(f, 'EQUAL', uid), inDays), limit: 1000 })));
@@ -362,6 +362,7 @@ async function handleRequest(req) {
       // Set by the Ask Shafy chat: it can show confirmation cards, so action requests may be proposed.
       enable_actions = false,
       selected_patient_id = null,
+      context_patient_id = null, // the patient whose file the chat was opened from
 
       // TTS/STT controls
       audioBase64,                  // base64 encoded audio for STT
@@ -504,7 +505,7 @@ async function handleRequest(req) {
         const out = await runAgent({
           message: userTextCore,
           history: (Array.isArray(history) ? history : []).filter((t) => ['user', 'assistant'].includes(t?.role) && typeof t.text === 'string' && t.text.trim()),
-          selectedPatientId: selected_patient_id ? String(selected_patient_id) : null,
+          selectedPatientId: selected_patient_id || context_patient_id ? String(selected_patient_id || context_patient_id) : null,
           callModel: callAgentModel,
           data: agentData({ uid: user.uid, idToken }),
         });
