@@ -1,4 +1,4 @@
-// "Add report": the visit screen is the only place reports are written, so this only finds the right visit.
+// "Add report": the appointment page is the only place reports are written, so this only finds the right visit.
 // ?appointmentId= or ?patientId= go straight there; otherwise the doctor picks the patient.
 'use client';
 import * as React from 'react';
@@ -46,14 +46,14 @@ export default function NewVisitReportPage() {
     } catch (e) {
       console.warn('[NewReport] today', e?.message);
     }
-    go(visit ? `/visit/${visit.id}?${langQuery}` : `/visit/report?patientId=${encodeURIComponent(id)}&${langQuery}`);
+    go(visit ? `/appointments/${visit.id}?report=1&${langQuery}` : `/appointments/report?patientId=${encodeURIComponent(id)}&${langQuery}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, langQuery]);
 
   const direct = Boolean(appointmentId || patientId);
   React.useEffect(() => {
     if (!router.isReady || !uid) return;
-    if (appointmentId) router.replace(`/visit/${encodeURIComponent(appointmentId)}?${langQuery}`);
+    if (appointmentId) router.replace(`/appointments/${encodeURIComponent(appointmentId)}?report=1&${langQuery}`);
     else if (patientId) openPatient(String(patientId), router.replace);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router.isReady, uid, appointmentId, patientId]);
@@ -85,7 +85,7 @@ export default function NewVisitReportPage() {
 
   return (
     <Protected>
-      <AppLayout title={t('تقرير جديد', 'New report')} subtitle={t('اختر المريض، والتقرير يتكتب في شاشة الكشف', 'Pick the patient. The report is written on the visit screen')}>
+      <AppLayout title={t('تقرير جديد', 'New report')} subtitle={t('اختر المريض، والتقرير يتكتب في صفحة الموعد', 'Pick the patient. The report is written on the appointment page')}>
         <Container maxWidth="sm" disableGutters dir={isArabic ? 'rtl' : 'ltr'} sx={{ pb: 6 }}>
           <TextField
             autoFocus fullWidth value={search} onChange={(e) => setSearch(e.target.value)}
@@ -101,7 +101,7 @@ export default function NewVisitReportPage() {
               {visits.map((a) => {
                 const info = QUEUE_INFO[a.queueStatus];
                 return (
-                  <ListItemButton key={a.id} divider sx={{ textAlign: 'start' }} onClick={() => router.push(`/visit/${a.id}?${langQuery}`)}>
+                  <ListItemButton key={a.id} divider sx={{ textAlign: 'start' }} onClick={() => router.push(`/appointments/${a.id}?report=1&${langQuery}`)}>
                     <ListItemText
                       primary={nameWithRelation(a, isArabic)} primaryTypographyProps={{ fontWeight: 700 }}
                       secondary={[format12h(a.time, isArabic), info && t(info.ar, info.en)].filter(Boolean).join('، ')}

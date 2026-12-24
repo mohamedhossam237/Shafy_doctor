@@ -21,6 +21,25 @@ const FOLLOWUP = {
 const PAGE = 6;
 const bare = { p: 0, border: 'none', borderRadius: 0 };
 
+/** One lab result from fetchPatientLabHistory. */
+export function LabResult({ lab }) {
+  return (
+    <Box>
+      <Typography variant="body2" color="text.secondary"><bdi>{lab.date}</bdi></Typography>
+      {lab.headline ? <Typography fontWeight={700}>{lab.headline}</Typography> : null}
+      {lab.tests.map((x, i) => (
+        <Stack key={i} direction="row" justifyContent="space-between" gap={2}>
+          <Typography variant="body2"><bdi>{x.test || x.name}</bdi></Typography>
+          <Typography variant="body2" fontWeight={700} dir="ltr" color={/^(h|l|high|low|critical)/i.test(x.flag || '') ? 'error.main' : 'text.primary'}>
+            {[x.value, x.unit].filter(Boolean).join(' ')}
+          </Typography>
+        </Stack>
+      ))}
+      {!lab.tests.length && !lab.headline ? <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{lab.rawText}</Typography> : null}
+    </Box>
+  );
+}
+
 function Visit({ visit, isArabic, t }) {
   const follow = FOLLOWUP[visit.appointment?.followUpStatus];
   const note = !visit.diagnosis && visit.appointment?.doctorNote;
@@ -109,19 +128,7 @@ export default function PatientFilePanel({
         {tab === 'labs' ? (
           <Stack spacing={2}>
             {labs.map((lab) => (
-              <Box key={lab.id}>
-                <Typography variant="body2" color="text.secondary"><bdi>{lab.date}</bdi></Typography>
-                {lab.headline ? <Typography fontWeight={700}>{lab.headline}</Typography> : null}
-                {lab.tests.map((x, i) => (
-                  <Stack key={i} direction="row" justifyContent="space-between" gap={2}>
-                    <Typography variant="body2"><bdi>{x.test || x.name}</bdi></Typography>
-                    <Typography variant="body2" fontWeight={700} dir="ltr" color={/^(h|l|high|low|critical)/i.test(x.flag || '') ? 'error.main' : 'text.primary'}>
-                      {[x.value, x.unit].filter(Boolean).join(' ')}
-                    </Typography>
-                  </Stack>
-                ))}
-                {!lab.tests.length && !lab.headline ? <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{lab.rawText}</Typography> : null}
-              </Box>
+              <LabResult key={lab.id} lab={lab} />
             ))}
             {labFiles.length || !labs.length ? <AttachmentsGallery patientId={patientId} appointmentId={appointmentId} items={labFiles} title="" isArabic={isArabic} sx={bare} /> : null}
             {showLabTrend ? (comparing ? (
@@ -136,7 +143,7 @@ export default function PatientFilePanel({
       </Box>
 
       <Stack direction="row" gap={1} alignItems="center" justifyContent="space-between" flexWrap="wrap" sx={{ px: 2, py: 1.25, borderTop: '1px solid', borderColor: 'divider' }}>
-        {treated ? (
+        {treated && onRepeat ? (
           <Button size="small" variant="outlined" startIcon={<ReplayIcon fontSize="small" />} onClick={() => onRepeat(treated)} sx={{ fontWeight: 700 }}>
             {treated === visits[0] ? t('كرّر علاج آخر زيارة', 'Repeat the last treatment') : t(`كرّر علاج زيارة ${treated.date}`, `Repeat the treatment of ${treated.date}`)}
           </Button>
