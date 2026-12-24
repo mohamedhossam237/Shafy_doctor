@@ -25,13 +25,15 @@ export default function UpdateAppointmentDialog({ open, onClose, appointment, on
     { v: 'cancelled', label: t('Cancelled', 'أُلغي') },
   ];
 
+  // Filled when it opens: a live change to the appointment must not undo what is being typed.
   React.useEffect(() => {
-    if (appointment) {
+    if (open && appointment) {
       setDateStr(appointment.date || '');
       setTimeStr(appointment.time || '');
       setStatus(appointment.status || 'pending');
     }
-  }, [appointment]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, appointment?.id]);
 
   const handleSave = async () => {
     if (!appointment?.id) return;

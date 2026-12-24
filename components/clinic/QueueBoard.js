@@ -73,7 +73,7 @@ export default function QueueBoard({ appointments = [], doctorUid, clinicId = nu
     try {
       await Promise.all(inRoom.map((x) => setQueueStatus(x, 'done')));
       await setQueueStatus(a, 'in_room');
-      go(`/visit/${a.id}`);
+      go(`/appointments/${a.id}`);
     } catch (e) {
       fail(t('تعذر تحديث حالة المريض', 'Could not update the patient'));
     }
@@ -111,7 +111,7 @@ export default function QueueBoard({ appointments = [], doctorUid, clinicId = nu
       {inRoom.length > 0 ? inRoom.map((a) => (
         <Box
           key={a.id}
-          onClick={() => go(`/visit/${a.id}`)}
+          onClick={() => go(`/appointments/${a.id}`)}
           sx={{
             display: 'flex', alignItems: 'center', gap: 1.5, bgcolor: '#2563eb', color: '#fff',
             borderRadius: 3, p: 2, mb: 1.5, cursor: 'pointer', '&:hover': { bgcolor: '#1d4ed8' },

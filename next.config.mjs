@@ -11,10 +11,11 @@ const nextConfig = {
       'recharts',
     ],
   },
-  // Reports are written on the visit screen only; old links and bookmarks still work.
+  // Reports are written on the appointment page only; old links and bookmarks still work.
   redirects: async () => [
     { source: '/prescription/new', destination: '/visit/new', permanent: false },
     { source: '/patient-reports/new', destination: '/visit/new', permanent: false },
+    { source: '/visit/:id((?!new$)[^/]+)', destination: '/appointments/:id?report=1', permanent: false },
   ],
   // transformers.js runs in the browser (local Word-file search in Ask Shafy): keep its Node-only
   // backends out of the client bundle.

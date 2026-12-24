@@ -1,6 +1,5 @@
 'use client';
 import * as React from 'react';
-import { useRouter } from 'next/router';
 import {
   Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Snackbar, Stack, Typography,
 } from '@mui/material';
@@ -10,17 +9,15 @@ import EventSeatIcon from '@mui/icons-material/EventSeat';
 import PersonOffIcon from '@mui/icons-material/PersonOff';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import UndoIcon from '@mui/icons-material/Undo';
-import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
 import {
   QUEUE_INFO, queueOf, isPaid, apptTotal, setQueueStatus, setNoShow, setPaid, clockOf,
 } from '@/lib/clinic/queue';
 
 /**
- * "المريض في العيادة": arrival → in room → done timeline, paid / no-show toggles,
- * and the button into the visit screen. Shared live with the assistant app.
+ * "المريض في العيادة": arrival → in room → done timeline, paid / no-show toggles.
+ * Shared live with the assistant app. `onFinish` replaces finishing directly while a report is being written.
  */
-export default function AppointmentQueueCard({ appointment, isArabic = true }) {
-  const router = useRouter();
+export default function AppointmentQueueCard({ appointment, isArabic = true, onFinish }) {
   const [toast, setToast] = React.useState(null);
   const [confirmNoShow, setConfirmNoShow] = React.useState(false);
   const t = (ar, en) => (isArabic ? ar : en);
@@ -46,21 +43,16 @@ export default function AppointmentQueueCard({ appointment, isArabic = true }) {
     }
   };
 
-  const openVisit = async () => {
-    if (queue !== 'in_room' && !(await run(() => setQueueStatus(a, 'in_room')))) return;
-    router.push(`/visit/${a.id}?lang=${isArabic ? 'ar' : 'en'}`);
-  };
-
   const steps = [
     { label: t('وصل', 'Arrived'), at: clockOf(a.arrivedAt, isArabic) },
     { label: t('دخل', 'Went in'), at: clockOf(a.enteredAt, isArabic) },
     { label: t('خرج', 'Left'), at: clockOf(a.finishedAt, isArabic) },
   ];
 
-  const qBtn = (bg) => ({ flex: 1, minWidth: 140, bgcolor: bg, '&:hover': { bgcolor: bg, filter: 'brightness(0.92)' }, borderRadius: 3, fontWeight: 800, textTransform: 'none' });
+  const qBtn = (bg) => ({ flex: 1, minWidth: 140, bgcolor: bg, '&:hover': { bgcolor: bg, filter: 'brightness(0.92)' }, borderRadius: '10px', fontWeight: 800, textTransform: 'none' });
 
   return (
-    <Paper elevation={0} sx={{ p: 2.5, borderRadius: 4, border: '1px solid', borderColor: 'divider' }} dir={isArabic ? 'rtl' : 'ltr'}>
+    <Paper elevation={0} sx={{ p: 2.5, borderRadius: '16px', border: '1px solid', borderColor: 'divider' }} dir={isArabic ? 'rtl' : 'ltr'}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
         <Typography fontWeight={900} fontSize={16}>{t('المريض في العيادة', 'Patient in clinic')}</Typography>
         {queueInfo ? (
@@ -101,7 +93,7 @@ export default function AppointmentQueueCard({ appointment, isArabic = true }) {
             </Button>
           )}
           {queue === 'in_room' && (
-            <Button variant="contained" startIcon={<CheckCircleIcon />} sx={qBtn('#059669')} onClick={() => run(() => setQueueStatus(a, 'done'))}>
+            <Button variant="contained" startIcon={<CheckCircleIcon />} sx={qBtn('#059669')} onClick={onFinish || (() => run(() => setQueueStatus(a, 'done')))}>
               {t('خلص الكشف', 'Finish visit')}
             </Button>
           )}
@@ -123,7 +115,7 @@ export default function AppointmentQueueCard({ appointment, isArabic = true }) {
           <Button
             variant="outlined" startIcon={<AccountBalanceWalletIcon />}
             color={paid ? 'error' : 'success'}
-            sx={{ flex: 1, minWidth: 140, borderRadius: 3, fontWeight: 800, textTransform: 'none' }}
+            sx={{ flex: 1, minWidth: 140, borderRadius: '10px', fontWeight: 800, textTransform: 'none' }}
             onClick={() => run(() => setPaid(a, !paid), t('تعذر تحديث الدفع', 'Could not update payment'))}
           >
             {paid ? t('إلغاء الدفع', 'Mark unpaid') : t(`اتدفع (${apptTotal(a)} ج.م)`, `Mark paid (${apptTotal(a)} EGP)`)}
@@ -132,22 +124,13 @@ export default function AppointmentQueueCard({ appointment, isArabic = true }) {
         {(queue || isNoShow) && (
           <Button
             variant="outlined" color="inherit" startIcon={<UndoIcon />}
-            sx={{ flex: 1, minWidth: 140, borderRadius: 3, fontWeight: 800, textTransform: 'none', color: '#64748b' }}
+            sx={{ flex: 1, minWidth: 140, borderRadius: '10px', fontWeight: 800, textTransform: 'none', color: '#64748b' }}
             onClick={() => run(() => (isNoShow ? setNoShow(a, false) : setQueueStatus(a, null)))}
           >
             {isNoShow ? t('رجّعه للمواعيد', 'Back to appointments') : t('تراجع', 'Undo')}
           </Button>
         )}
       </Stack>
-
-      {!isClosed && (
-        <Button
-          fullWidth variant="contained" startIcon={<MedicalServicesIcon />} onClick={openVisit}
-          sx={{ mt: 2, py: 1.5, borderRadius: 3, bgcolor: '#059669', '&:hover': { bgcolor: '#047857' }, fontWeight: 900, fontSize: 16, textTransform: 'none' }}
-        >
-          {queue === 'in_room' ? t('افتح شاشة الكشف', 'Open the visit screen') : t('دخّله وابدأ الكشف', 'Send in and start the visit')}
-        </Button>
-      )}
 
       <Dialog open={confirmNoShow} onClose={() => setConfirmNoShow(false)} dir={isArabic ? 'rtl' : 'ltr'}>
         <DialogTitle sx={{ fontWeight: 900 }}>{t('المريض ما جاش؟', 'Patient did not come?')}</DialogTitle>
