@@ -105,6 +105,7 @@ export function prepareFinanceData(appointments, expenses, clinics, dental = [])
       tracked: paid || partial || payment === 'unpaid',
       service: [serviceOf(row, true), serviceOf(row, false)],
       name: row.patientName || '',
+      patientId: row.patientId || row.patientUid || row.patientUID || row.patientID || '',
     };
   });
   const expenseRows = expenses.map((row) => ({
@@ -169,6 +170,7 @@ export function buildFinanceReport(data, { days, through, clinic = null, arabic 
     booked: 0, collected: 0, priorCollected: 0, outstanding: 0, extraFees: 0,
     untrackedCount: 0, untrackedAmount: 0, unpricedCount: 0, paymentReviewCount: 0, spent: 0, hasRecords: false,
     visits: 0, attended: 0, cancelled: 0, noShow: 0, cancelledFees: 0, noShowFees: 0,
+    attendedAmount: 0, attendedPriced: 0, dueAmount: 0,
   };
   const entries = [];
   const aging = [0, 0, 0, 0];
@@ -207,6 +209,12 @@ export function buildFinanceReport(data, { days, through, clinic = null, arabic 
         if (row.amount === null) summary.unpricedCount++;
         if (row.attended) {
           summary.attended++;
+          if (row.amount !== null) {
+            summary.attendedAmount += row.amount;
+            summary.attendedPriced++;
+            // Visits whose payment is actually known: the base for the collection rate.
+            if (row.tracked && row.received !== null) summary.dueAmount += row.amount;
+          }
           const balance = row.received === null ? 0 : Math.max(0, (row.amount ?? 0) - row.received);
           if (!row.tracked) {
             summary.untrackedAmount += row.amount ?? 0;
