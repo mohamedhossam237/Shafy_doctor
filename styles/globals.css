@@ -79,6 +79,7 @@ html,
 body {
   max-width: 100vw;
   overflow-x: hidden;
+  overflow-x: clip; /* hidden alone makes a scroll box, and nothing inside can stick to the screen */
   font-family: var(--font-primary);
   background-color: var(--canvas-bg);
   color: var(--slate-900);
@@ -791,6 +792,7 @@ a {
   width: calc(100% - var(--sidebar-width));
   max-width: calc(100% - var(--sidebar-width));
   overflow-x: hidden;
+  overflow-x: clip; /* hidden alone makes a scroll box, and nothing inside can stick to the screen */
   transition: all 0.25s ease;
 }
 

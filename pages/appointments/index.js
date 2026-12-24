@@ -5,34 +5,17 @@ import { useRouter } from 'next/router';
 import Link from 'next/link';
 import {
   Box,
-  Container,
   Stack,
   Typography,
   Paper,
-  Avatar,
-  Chip,
-  Grid,
   Skeleton,
   Snackbar,
   Alert,
   Button,
-  Fab,
-  IconButton,
 } from '@mui/material';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import AccessTimeIcon from '@mui/icons-material/AccessTime';
-import TagIcon from '@mui/icons-material/Tag';
 import AddIcon from '@mui/icons-material/Add';
 import HistoryIcon from '@mui/icons-material/History';
-import PlaceIcon from '@mui/icons-material/Place';
 import CalendarTodayIcon from '@mui/icons-material/CalendarToday';
-import PersonIcon from '@mui/icons-material/Person';
-import TrendingUpIcon from '@mui/icons-material/TrendingUp';
-import EventAvailableIcon from '@mui/icons-material/EventAvailable';
-import PendingActionsIcon from '@mui/icons-material/PendingActions';
-import DoneAllIcon from '@mui/icons-material/DoneAll';
-import ScheduleIcon from '@mui/icons-material/Schedule';
-import LocationOnIcon from '@mui/icons-material/LocationOn';
 
 import Protected from '@/components/Protected';
 import AppLayout from '@/components/AppLayout';
@@ -93,11 +76,11 @@ function isToday(d) {
   return formatted === today;
 }
 
-const TIME_FORMATTER = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
-
-function formatTime(d) {
-  if (!d) return '—';
-  return TIME_FORMATTER.format(d);
+/** ['9:30', 'ص'] or ['9:30', 'AM'] */
+function clockParts(d, isArabic) {
+  const h = d.getHours();
+  const period = isArabic ? (h < 12 ? 'ص' : 'م') : (h < 12 ? 'AM' : 'PM');
+  return [`${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`, period];
 }
 
 // Build Date object from either shape:
@@ -176,10 +159,40 @@ function getRelationLabel(relation, isArabic) {
 
 /* ---------------- row/card ---------------- */
 
+// MUI's own icon margin sits on the wrong side in Arabic.
+const ICON_GAP = { gap: 1, '& .MuiButton-startIcon': { m: 0 } };
+
+const STATUS_LOOK = {
+  pending: { ar: 'لسه ما اتأكدش', en: 'Not confirmed', color: '#b45309', bg: '#fef3c7' },
+  confirmed: { ar: 'مؤكد', en: 'Confirmed', color: '#1d4ed8', bg: '#dbeafe' },
+  arrived: { ar: 'وصل', en: 'Arrived', color: '#6d28d9', bg: '#ede9fe' },
+  completed: { ar: 'منجز', en: 'Completed', color: '#047857', bg: '#d1fae5' },
+  cancelled: { ar: 'ملغي', en: 'Cancelled', color: '#57534e', bg: '#f5f5f4' },
+  no_show: { ar: 'ما جاش', en: 'No-show', color: '#57534e', bg: '#f5f5f4' },
+};
+const QUEUE_TEXT = { in_room: '#1d4ed8', waiting: '#b45309', done: '#047857' }; // dark enough to read on their tints
+
+const isOff = (appt) => ['cancelled', 'no_show'].includes(normStatus(appt?.status));
+
+/** Where the visit stands, in one label: the waiting room says more than the booking's own status. */
+function standing(appt, isArabic) {
+  const queue = isOff(appt) ? null : queueOf(appt);
+  if (!queue) {
+    const look = STATUS_LOOK[normStatus(appt?.status)] || STATUS_LOOK.pending;
+    return { ...look, label: isArabic ? look.ar : look.en };
+  }
+  const waited = queue === 'waiting' ? minutesSince(appt.arrivedAt) : null;
+  const label = isArabic ? QUEUE_INFO[queue].ar : QUEUE_INFO[queue].en;
+  return {
+    bg: QUEUE_INFO[queue].bg, color: QUEUE_TEXT[queue],
+    label: waited != null ? `${label} · ${waited} ${isArabic ? 'د' : 'min'}` : label,
+  };
+}
+
 function AppointmentCard({ appt, isArabic, onConfirm, confirming, detailHref, clinicLabel, hasAmHours }) {
   const router = useRouter();
   const d = apptDate(appt);
-  
+
   // Smart AM/PM Logic:
   // If the doctor/clinic has NO morning hours (hasAmHours === false),
   // then any AM time (0-11) is likely a data entry error or simple format (3:00) meant to be PM.
@@ -192,11 +205,20 @@ function AppointmentCard({ appt, isArabic, onConfirm, confirming, detailHref, cl
     }
   }
 
-  const status = normStatus(appt?.status);
-  const completed = status === 'completed';
-  const confirmed = status === 'confirmed';
-  const cancelled = status === 'cancelled' || status === 'no_show';
-  const statusColor = completed ? 'success' : confirmed ? 'info' : cancelled ? 'default' : 'warning';
+  const off = isOff(appt);
+  const inRoom = !off && queueOf(appt) === 'in_room';
+  const pending = normStatus(appt?.status) === 'pending';
+  const state = standing(appt, isArabic);
+  const patientId = getPatientId(appt);
+  const patientName = `${appt?.patientName || (isArabic ? 'بدون اسم' : 'Unnamed')}${getRelationLabel(appt?.familyRelation, isArabic)}`;
+  // Only a booking the patient made is worth telling apart; the rest are the clinic's own.
+  const fromPatient = String(appt?.source || '').trim() === 'patient_app' || appt?.fromPatientApp === true;
+  const facts = [
+    dentalBookingLabel(appt, isArabic) || getAppointmentTypeInfo(appt, isArabic).label,
+    clinicLabel,
+    fromPatient ? (isArabic ? 'حجز من تطبيق المريض' : 'Booked in the patient app') : '',
+  ].filter(Boolean);
+  const [clock, period] = d ? clockParts(d, isArabic) : ['—', ''];
 
   const handleCardClick = (e) => {
     // Don't navigate if clicking on buttons or interactive elements
@@ -204,7 +226,7 @@ function AppointmentCard({ appt, isArabic, onConfirm, confirming, detailHref, cl
       return;
     }
     // Don't navigate for cancelled appointments (reference only)
-    if (cancelled) {
+    if (off) {
       return;
     }
     router.push(detailHref);
@@ -212,499 +234,76 @@ function AppointmentCard({ appt, isArabic, onConfirm, confirming, detailHref, cl
 
   return (
     <Paper
-      component="div"
+      component="li"
       elevation={0}
       onClick={handleCardClick}
       sx={{
-        p: 3.5,
-        borderRadius: 5,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 3,
-        background: cancelled 
-          ? '#f8fafc'
-          : '#ffffff',
-        border: '1px solid',
-        borderColor: cancelled ? 'rgba(203,213,225,0.7)' : 'rgba(226,232,240,0.9)',
-        boxShadow: cancelled 
-          ? '0 4px 14px rgba(15,23,42,0.03)'
-          : '0 8px 24px -6px rgba(37,99,235,0.08), 0 2px 6px rgba(15,23,42,0.04)',
-        contentVisibility: 'auto',
-        containIntrinsicSize: '0 140px',
-        transition: 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease',
-        position: 'relative',
-        overflow: 'hidden',
-        cursor: cancelled ? 'default' : 'pointer',
-        opacity: cancelled ? 0.7 : 1,
-        '&::before': {
-          content: '""',
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          width: '5px',
-          height: '100%',
-          background: completed 
-            ? 'linear-gradient(180deg, #4caf50 0%, #66bb6a 50%, #81c784 100%)'
-            : confirmed 
-            ? 'linear-gradient(180deg, #2196f3 0%, #42a5f5 50%, #64b5f6 100%)'
-            : cancelled
-            ? 'linear-gradient(180deg, #9e9e9e 0%, #bdbdbd 50%, #e0e0e0 100%)'
-            : 'linear-gradient(180deg, #ff9800 0%, #ffb74d 50%, #ffcc80 100%)',
-          transition: 'all 0.4s ease',
-          boxShadow: completed
-            ? '0 0 20px rgba(76, 175, 80, 0.3)'
-            : confirmed
-            ? '0 0 20px rgba(33, 150, 243, 0.3)'
-            : cancelled
-            ? '0 0 20px rgba(158, 158, 158, 0.3)'
-            : '0 0 20px rgba(255, 152, 0, 0.3)',
-        },
-        '&::after': {
-          content: '""',
-          position: 'absolute',
-          top: '-50%',
-          right: '-50%',
-          width: '200%',
-          height: '200%',
-          background: completed
-            ? 'radial-gradient(circle, rgba(76, 175, 80, 0.05) 0%, transparent 70%)'
-            : confirmed
-            ? 'radial-gradient(circle, rgba(33, 150, 243, 0.05) 0%, transparent 70%)'
-            : cancelled
-            ? 'radial-gradient(circle, rgba(158, 158, 158, 0.05) 0%, transparent 70%)'
-            : 'radial-gradient(circle, rgba(255, 152, 0, 0.05) 0%, transparent 70%)',
-          opacity: 0,
-          transition: 'opacity 0.4s ease',
-        },
-        '&:hover': {
-          transform: cancelled ? 'none' : 'translateY(-6px) scale(1.01)',
-          boxShadow: cancelled 
-            ? '0 4px 16px rgba(0,0,0,0.03), 0 1px 4px rgba(0,0,0,0.02)'
-            : '0 20px 40px rgba(0,0,0,0.12), 0 8px 16px rgba(0,0,0,0.08)',
-          borderColor: cancelled
-            ? 'rgba(200,200,200,0.5)'
-            : completed
-            ? 'rgba(76, 175, 80, 0.3)'
-            : confirmed
-            ? 'rgba(33, 150, 243, 0.3)'
-            : 'rgba(255, 152, 0, 0.3)',
-          '&::before': {
-            width: '8px',
-            boxShadow: completed
-              ? '0 0 30px rgba(76, 175, 80, 0.5)'
-              : confirmed
-              ? '0 0 30px rgba(33, 150, 243, 0.5)'
-              : cancelled
-              ? '0 0 30px rgba(158, 158, 158, 0.5)'
-              : '0 0 30px rgba(255, 152, 0, 0.5)',
-          },
-          '&::after': {
-            opacity: 1,
-          },
-        },
+        display: 'flex', flexWrap: { xs: 'wrap', sm: 'nowrap' }, alignItems: 'center', columnGap: 2, rowGap: 1.5,
+        px: { xs: 1.5, sm: 2 }, py: 1.5, borderRadius: '14px', border: '1px solid',
+        borderColor: inRoom ? 'primary.main' : 'divider', bgcolor: off ? '#f8fafc' : 'background.paper',
+        cursor: off ? 'default' : 'pointer',
+        ...(off ? {} : { '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' } }),
       }}
     >
-      <Box
-        sx={{
-          position: 'relative',
-          flexShrink: 0,
-        }}
-      >
-        <Box
-          sx={{
-            position: 'relative',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              inset: -4,
-              borderRadius: '50%',
-              background: completed
-                ? 'linear-gradient(135deg, #4caf50, #66bb6a, #81c784)'
-                : confirmed
-                ? 'linear-gradient(135deg, #2196f3, #42a5f5, #64b5f6)'
-                : 'linear-gradient(135deg, #ff9800, #ffb74d, #ffcc80)',
-              opacity: 0.3,
-              filter: 'blur(8px)',
-              transition: 'all 0.4s ease',
-            },
-          }}
-        >
-          <Avatar
-            sx={{
-              width: 72,
-              height: 72,
-              background: completed
-                ? 'linear-gradient(135deg, #4caf50 0%, #66bb6a 50%, #81c784 100%)'
-                : confirmed
-                ? 'linear-gradient(135deg, #2196f3 0%, #42a5f5 50%, #64b5f6 100%)'
-                : 'linear-gradient(135deg, #ff9800 0%, #ffb74d 50%, #ffcc80 100%)',
-              boxShadow: completed
-                ? '0 8px 24px rgba(76, 175, 80, 0.4), inset 0 2px 4px rgba(255,255,255,0.3)'
-                : confirmed
-                ? '0 8px 24px rgba(33, 150, 243, 0.4), inset 0 2px 4px rgba(255,255,255,0.3)'
-                : '0 8px 24px rgba(255, 152, 0, 0.4), inset 0 2px 4px rgba(255,255,255,0.3)',
-              transition: 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
-              position: 'relative',
-              zIndex: 1,
-              '&:hover': {
-                transform: 'scale(1.15) rotate(10deg)',
-                boxShadow: completed
-                  ? '0 12px 32px rgba(76, 175, 80, 0.5), inset 0 2px 4px rgba(255,255,255,0.4)'
-                  : confirmed
-                  ? '0 12px 32px rgba(33, 150, 243, 0.5), inset 0 2px 4px rgba(255,255,255,0.4)'
-                  : '0 12px 32px rgba(255, 152, 0, 0.5), inset 0 2px 4px rgba(255,255,255,0.4)',
-              },
-            }}
-          >
-            {completed ? (
-              <CheckCircleIcon sx={{ fontSize: 36, color: 'white', filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.2))' }} />
-            ) : (
-              <AccessTimeIcon sx={{ fontSize: 36, color: 'white', filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.2))' }} />
-            )}
-          </Avatar>
-        </Box>
-        <Box
-          sx={{
-            position: 'absolute',
-            bottom: -6,
-            right: -6,
-            width: 32,
-            height: 32,
-            borderRadius: '50%',
-            background: 'linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.98) 100%)',
-            backdropFilter: 'blur(10px)',
-            WebkitBackdropFilter: 'blur(10px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.15), 0 2px 4px rgba(0,0,0,0.1)',
-            border: '2.5px solid',
-            borderColor: 'rgba(255,255,255,0.9)',
-            zIndex: 2,
-            transition: 'all 0.3s ease',
-            '&:hover': {
-              transform: 'scale(1.2) rotate(360deg)',
-              boxShadow: '0 6px 16px rgba(0,0,0,0.2)',
-            },
-          }}
-        >
-          <Typography variant="caption" fontWeight={800} fontSize="0.7rem" color={statusColor + '.main'}>
-            {cancelled ? '—' : `#${appt._queue ?? '—'}`}
-          </Typography>
-        </Box>
+      <Box sx={{ width: { xs: 58, sm: 72 }, flexShrink: 0, textAlign: 'center' }}>
+        <Typography component="div" fontWeight={900} dir="ltr" sx={{ fontSize: { xs: 18, sm: 21 }, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums', color: off ? 'text.secondary' : 'text.primary' }}>{clock}</Typography>
+        <Typography component="div" fontWeight={700} fontSize={13} color="text.secondary">{period}</Typography>
       </Box>
+
+      <Box sx={{ alignSelf: 'stretch', width: '1px', bgcolor: 'divider' }} />
 
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 1, flexWrap: 'wrap' }} useFlexGap>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <PersonIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-            {(() => {
-              const patientId = getPatientId(appt);
-              const baseName = appt?.patientName || (isArabic ? 'بدون اسم' : 'Unnamed');
-              const relationLabel = getRelationLabel(appt?.familyRelation, isArabic);
-              const patientName = `${baseName}${relationLabel}`;
-              const patientHref = patientId ? `/patients/${patientId}${isArabic ? '?lang=ar' : ''}` : null;
-              
-              if (patientHref) {
-                return (
-                  <Link href={patientHref} style={{ textDecoration: 'none' }} onClick={(e) => e.stopPropagation()}>
-                    <Typography
-                      variant="h6"
-                      fontWeight={700}
-                      noWrap
-                      title={patientName}
-                      sx={{
-                        background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
-                        backgroundClip: 'text',
-                        WebkitBackgroundClip: 'text',
-                        WebkitTextFillColor: 'transparent',
-                        cursor: 'pointer',
-                        '&:hover': {
-                          opacity: 0.8,
-                          textDecoration: 'underline',
-                        },
-                      }}
-                    >
-                      {patientName}
-                    </Typography>
-                  </Link>
-                );
-              }
-              
-              return (
-                <Typography
-                  variant="h6"
-                  fontWeight={700}
-                  noWrap
-                  title={patientName}
-                  sx={{
-                    background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
-                    backgroundClip: 'text',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                  }}
-                >
-                  {patientName}
-                </Typography>
-              );
-            })()}
-          </Box>
-          {/* Waiting-room status (live from the assistant app) */}
-          {status === 'no_show' ? (
-            <Chip size="small" label={isArabic ? 'ما جاش' : 'No-show'} sx={{ height: 28, fontWeight: 800, bgcolor: '#f5f5f4', color: '#78716c' }} />
-          ) : queueOf(appt) ? (
-            <Chip
-              size="small"
-              label={`${isArabic ? QUEUE_INFO[queueOf(appt)].ar : QUEUE_INFO[queueOf(appt)].en}${queueOf(appt) === 'waiting' && minutesSince(appt.arrivedAt) != null ? ` • ${minutesSince(appt.arrivedAt)} ${isArabic ? 'د' : 'min'}` : ''}`}
-              sx={{ height: 28, fontWeight: 800, bgcolor: QUEUE_INFO[queueOf(appt)].bg, color: QUEUE_INFO[queueOf(appt)].color }}
-            />
-          ) : null}
-          {isPaid(appt) ? (
-            <Chip size="small" label={isArabic ? 'مدفوع' : 'Paid'} sx={{ height: 28, fontWeight: 800, bgcolor: '#d1fae5', color: '#059669' }} />
-          ) : null}
-          {/* Appointment Type Badge */}
-          {(() => {
-            const typeInfo = getAppointmentTypeInfo(appt, isArabic);
-            return (
-              <Chip
-                size="small"
-                label={dentalBookingLabel(appt, isArabic) || typeInfo.label}
-                sx={{
-                  borderRadius: 2.5,
-                  height: 28,
-                  bgcolor: typeInfo.bgcolor,
-                  color: typeInfo.textColor,
-                  fontWeight: 800,
-                  border: '2px solid',
-                  borderColor: typeInfo.border,
-                  fontSize: '0.75rem',
-                  boxShadow: `0 2px 8px ${typeInfo.color === 'secondary' ? 'rgba(156, 39, 176, 0.2)' : 'rgba(25, 118, 210, 0.2)'}`,
-                }}
-              />
-            );
-          })()}
-          {clinicLabel ? (
-            <Chip
-              size="small"
-              icon={<LocationOnIcon sx={{ fontSize: 16 }} />}
-              label={clinicLabel}
-              sx={{
-                borderRadius: 2.5,
-                height: 28,
-                bgcolor: 'rgba(25, 118, 210, 0.08)',
-                color: 'primary.main',
-                fontWeight: 700,
-                border: '1.5px solid',
-                borderColor: 'rgba(25, 118, 210, 0.2)',
-                backdropFilter: 'blur(10px)',
-                WebkitBackdropFilter: 'blur(10px)',
-                boxShadow: '0 2px 8px rgba(25, 118, 210, 0.1)',
-                transition: 'all 0.2s ease',
-                '&:hover': {
-                  bgcolor: 'rgba(25, 118, 210, 0.12)',
-                  transform: 'translateY(-1px)',
-                  boxShadow: '0 4px 12px rgba(25, 118, 210, 0.15)',
-                },
-              }}
-            />
-          ) : null}
-          {/* Source Badge */}
-          {(() => {
-            const source = String(appt?.source || '').trim();
-            const isDoctorApp = source === 'Doctor_app' || appt?.fromDoctorApp === true;
-            const isPatientApp = source === 'patient_app' || appt?.fromPatientApp === true;
-            
-            // Fallback for old data: if no source and status is 'confirmed' directly, assume Doctor App
-            // (Patient app bookings usually start as 'pending', Doctor app bookings are 'confirmed')
-            const status = String(appt?.status || '').toLowerCase();
-            const isOldDataWithoutSource = !source && !appt?.fromDoctorApp && !appt?.fromPatientApp;
-            const isLikelyDoctorApp = isOldDataWithoutSource && status === 'confirmed';
-            
-            if (isDoctorApp || isLikelyDoctorApp) {
-              return (
-                <Chip
-                  size="small"
-                  icon={<TagIcon sx={{ fontSize: 14 }} />}
-                  label={isArabic ? 'تطبيق الطبيب' : 'Doctor App'}
-                  sx={{
-                    borderRadius: 2.5,
-                    height: 28,
-                    bgcolor: 'rgba(93, 64, 66, 0.15)',
-                    color: '#5D4042',
-                    fontWeight: 800,
-                    border: '2px solid',
-                    borderColor: '#5D4042',
-                    fontSize: '0.75rem',
-                    boxShadow: '0 2px 8px rgba(93, 64, 66, 0.2)',
-                    transition: 'all 0.2s ease',
-                    '&:hover': {
-                      bgcolor: 'rgba(93, 64, 66, 0.2)',
-                      transform: 'translateY(-1px)',
-                      boxShadow: '0 4px 12px rgba(93, 64, 66, 0.25)',
-                    },
-                  }}
-                />
-              );
-            }
-            
-            if (isPatientApp) {
-              return (
-                <Chip
-                  size="small"
-                  icon={<TagIcon sx={{ fontSize: 14 }} />}
-                  label={isArabic ? 'تطبيق المريض' : 'Patient App'}
-                  sx={{
-                    borderRadius: 2.5,
-                    height: 28,
-                    bgcolor: 'rgba(30, 78, 140, 0.15)',
-                    color: '#1E4E8C',
-                    fontWeight: 800,
-                    border: '2px solid',
-                    borderColor: '#1E4E8C',
-                    fontSize: '0.75rem',
-                    boxShadow: '0 2px 8px rgba(30, 78, 140, 0.2)',
-                    transition: 'all 0.2s ease',
-                    '&:hover': {
-                      bgcolor: 'rgba(30, 78, 140, 0.2)',
-                      transform: 'translateY(-1px)',
-                      boxShadow: '0 4px 12px rgba(30, 78, 140, 0.25)',
-                    },
-                  }}
-                />
-              );
-            }
-            
-            return null;
-          })()}
-        </Stack>
-        <Stack
-          direction="row"
-          alignItems="center"
-          spacing={1.5}
-          sx={{
-            mt: 1,
-            p: 1,
-            borderRadius: 2,
-            bgcolor: 'rgba(25, 118, 210, 0.04)',
-            width: 'fit-content',
-          }}
+        <Typography
+          component={patientId ? Link : 'span'} {...(patientId ? { href: `/patients/${patientId}${isArabic ? '?lang=ar' : ''}` } : {})}
+          noWrap title={patientName}
+          sx={{ display: 'inline-block', maxWidth: '100%', verticalAlign: 'top', fontWeight: 800, fontSize: 17, color: off ? 'text.secondary' : 'text.primary', textDecoration: 'none', ...(patientId ? { '&:hover': { color: 'primary.main', textDecoration: 'underline' } } : {}) }}
         >
-          <ScheduleIcon sx={{ fontSize: 18, color: 'primary.main' }} />
-          <Typography variant="body2" color="primary.main" fontWeight={700} fontSize="0.9rem">
-            {formatTime(d)}
-          </Typography>
-        </Stack>
+          {patientName}
+        </Typography>
+        <Typography fontSize={14} color="text.secondary">
+          {!off && appt._queue ? `${isArabic ? 'رقم' : 'No.'} ${appt._queue} · ` : ''}{facts.join(' · ')}
+          {isPaid(appt) ? <Box component="span" sx={{ color: '#047857', fontWeight: 700 }}>{` · ${isArabic ? 'مدفوع' : 'Paid'}`}</Box> : null}
+        </Typography>
       </Box>
 
-      <Stack direction="column" spacing={1.5} sx={{ flexShrink: 0, alignItems: 'flex-end' }}>
-        <Chip
-          label={
-            isArabic
-              ? completed ? 'منجز' : confirmed ? 'مؤكد' : cancelled ? 'ملغي' : 'قيد الانتظار'
-              : completed ? 'Completed' : confirmed ? 'Confirmed' : cancelled ? 'Cancelled' : 'Pending'
-          }
-          color={completed ? 'success' : confirmed ? 'info' : cancelled ? 'default' : 'warning'}
-          sx={{
-            fontWeight: 800,
-            fontSize: '0.8rem',
-            height: 32,
-            px: 1.5,
-            boxShadow: completed
-              ? '0 4px 12px rgba(76, 175, 80, 0.3), inset 0 1px 2px rgba(255,255,255,0.3)'
-              : confirmed
-              ? '0 4px 12px rgba(33, 150, 243, 0.3), inset 0 1px 2px rgba(255,255,255,0.3)'
-              : cancelled
-              ? '0 4px 12px rgba(158, 158, 158, 0.3), inset 0 1px 2px rgba(255,255,255,0.3)'
-              : '0 4px 12px rgba(255, 152, 0, 0.3), inset 0 1px 2px rgba(255,255,255,0.3)',
-            background: completed
-              ? 'linear-gradient(135deg, #4caf50 0%, #66bb6a 50%, #81c784 100%)'
-              : confirmed
-              ? 'linear-gradient(135deg, #2196f3 0%, #42a5f5 50%, #64b5f6 100%)'
-              : cancelled
-              ? 'linear-gradient(135deg, #9e9e9e 0%, #bdbdbd 50%, #e0e0e0 100%)'
-              : 'linear-gradient(135deg, #ff9800 0%, #ffb74d 50%, #ffcc80 100%)',
-            color: 'white',
-            border: 'none',
-            textTransform: 'uppercase',
-            letterSpacing: '0.5px',
-            transition: 'all 0.3s ease',
-            '&:hover': {
-              transform: 'scale(1.05)',
-              boxShadow: completed
-                ? '0 6px 16px rgba(76, 175, 80, 0.4), inset 0 1px 2px rgba(255,255,255,0.4)'
-                : confirmed
-                ? '0 6px 16px rgba(33, 150, 243, 0.4), inset 0 1px 2px rgba(255,255,255,0.4)'
-                : cancelled
-                ? '0 6px 16px rgba(158, 158, 158, 0.4), inset 0 1px 2px rgba(255,255,255,0.4)'
-                : '0 6px 16px rgba(255, 152, 0, 0.4), inset 0 1px 2px rgba(255,255,255,0.4)',
-            },
-          }}
-        />
-
-        {/* Actions */}
-        {!cancelled && (
-          <Stack direction="row" spacing={1.5}>
-            {!completed && !confirmed && (
-              <Button
-                variant="contained"
-                size="small"
-                onClick={() => onConfirm?.(appt.id)}
-                disabled={confirming}
-                sx={{
-                  borderRadius: 2.5,
-                  textTransform: 'none',
-                  fontWeight: 800,
-                  px: 2.5,
-                  py: 1,
-                  background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
-                  boxShadow: '0 4px 16px rgba(25, 118, 210, 0.4), inset 0 1px 2px rgba(255,255,255,0.3)',
-                  '&:hover': {
-                    background: 'linear-gradient(135deg, #1565c0 0%, #1976d2 100%)',
-                    boxShadow: '0 6px 20px rgba(25, 118, 210, 0.5), inset 0 1px 2px rgba(255,255,255,0.4)',
-                    transform: 'translateY(-2px) scale(1.02)',
-                  },
-                  '&:disabled': {
-                    background: 'linear-gradient(135deg, #90caf9 0%, #bbdefb 100%)',
-                  },
-                  transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                }}
-              >
-                {confirming ? (isArabic ? 'جارٍ التأكيد…' : 'Confirming…') : (isArabic ? 'تأكيد' : 'Confirm')}
-              </Button>
-            )}
-            <Button
-              component={Link}
-              href={detailHref}
-              size="small"
-              variant="outlined"
-              sx={{
-                borderRadius: 2.5,
-                textTransform: 'none',
-                fontWeight: 800,
-                px: 2.5,
-                py: 1,
-                borderWidth: 2,
-                borderColor: 'primary.main',
-                color: 'primary.main',
-                bgcolor: 'rgba(25, 118, 210, 0.04)',
-                backdropFilter: 'blur(10px)',
-                WebkitBackdropFilter: 'blur(10px)',
-                '&:hover': {
-                  borderWidth: 2.5,
-                  borderColor: 'primary.dark',
-                  bgcolor: 'rgba(25, 118, 210, 0.08)',
-                  transform: 'translateY(-2px) scale(1.02)',
-                  boxShadow: '0 6px 20px rgba(25, 118, 210, 0.2)',
-                },
-                transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-              }}
-            >
-              {isArabic ? 'فتح' : 'Open'}
-            </Button>
-          </Stack>
-        )}
+      <Stack direction="row" alignItems="center" gap={1} sx={{ flexShrink: 0, width: { xs: '100%', sm: 'auto' } }}>
+        <Box component="span" sx={{ px: 1.25, py: 0.5, borderRadius: '8px', bgcolor: state.bg, color: state.color, fontWeight: 800, fontSize: 13, whiteSpace: 'nowrap', marginInlineEnd: { xs: 'auto', sm: 1 } }}>
+          {state.label}
+        </Box>
+        {!off && pending ? (
+          <Button variant="contained" onClick={() => onConfirm?.(appt.id)} disabled={confirming} sx={{ borderRadius: '10px', fontWeight: 800, px: 2 }}>
+            {confirming ? (isArabic ? 'جارٍ التأكيد…' : 'Confirming…') : (isArabic ? 'تأكيد' : 'Confirm')}
+          </Button>
+        ) : null}
+        {!off ? (
+          <Button component={Link} href={detailHref} variant={inRoom ? 'contained' : 'outlined'} aria-label={isArabic ? `فتح موعد ${patientName}` : `Open ${patientName}'s appointment`} sx={{ borderRadius: '10px', fontWeight: 800, px: 2 }}>
+            {isArabic ? 'فتح' : 'Open'}
+          </Button>
+        ) : null}
       </Stack>
     </Paper>
+  );
+}
+
+const inStatus = (appt, value) => value === 'all' || (value === 'off' ? isOff(appt) : normStatus(appt?.status) === value);
+
+/** One row of choices with their counts; the chosen one is filled. */
+function Choices({ label, value, onChange, options }) {
+  return (
+    <Box role="group" aria-label={label} sx={{ display: 'flex', gap: 1, overflowX: 'auto', py: 0.5, scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } }}>
+      {options.map((option) => {
+        const on = option.value === value;
+        return (
+          <Button
+            key={option.value} aria-pressed={on} onClick={() => onChange(option.value)} variant={on ? 'contained' : 'outlined'} color={on ? 'primary' : 'inherit'} disableElevation
+            sx={{ flexShrink: 0, borderRadius: '10px', px: 1.75, fontWeight: 700, whiteSpace: 'nowrap', ...(on ? {} : { borderColor: 'divider', bgcolor: 'background.paper', color: 'text.primary' }) }}
+          >
+            {option.label}
+            <Box component="span" sx={{ marginInlineStart: 1, fontWeight: 900, fontVariantNumeric: 'tabular-nums', opacity: on ? 1 : 0.7 }}>{option.count}</Box>
+          </Button>
+        );
+      })}
+    </Box>
   );
 }
 
@@ -730,6 +329,7 @@ export default function AppointmentsPage() {
   // Clinics state (for toggle filter)
   const [clinics, setClinics] = React.useState([]);
   const [selectedClinicId, setSelectedClinicId] = React.useState('all');
+  const [statusFilter, setStatusFilter] = React.useState('all');
   const [hasAmHours, setHasAmHours] = React.useState(true); // Default to true (safe) until loaded
 
   // Load doctor clinics (doc id == user.uid) & check working hours
@@ -1062,500 +662,87 @@ export default function AppointmentsPage() {
     }
   };
 
-  // Chip label helper (with count)
-  const labelForClinicChip = (c) => {
-    const base = isArabic ? (c.name_ar || c.name_en || 'عيادة') : (c.name_en || c.name_ar || 'Clinic');
-    const n = countsByClinic.get(c.id) || 0;
-    return `${base} (${n})`;
-  };
+  const clinicOptions = [
+    { value: 'all', label: isArabic ? 'كل العيادات' : 'All clinics', count: todayRows.length },
+    ...clinics.map((c) => ({ value: c.id, label: clinicNameById.get(c.id), count: countsByClinic.get(c.id) || 0 })),
+  ];
 
-  const allLabel = React.useMemo(() => {
-    const total = todayRows.length;
-    return (isArabic ? 'الكل' : 'All') + ` (${total})`;
-  }, [todayRows.length, isArabic]);
-
-  // Statistics
-  const stats = React.useMemo(() => {
-    const pending = todayRows.filter((r) => normStatus(r?.status) === 'pending').length;
-    const confirmed = todayRows.filter((r) => normStatus(r?.status) === 'confirmed').length;
-    const completed = todayRows.filter((r) => normStatus(r?.status) === 'completed').length;
-    const cancelled = todayRows.filter((r) => normStatus(r?.status) === 'cancelled').length;
-    return { pending, confirmed, completed, cancelled, total: todayRows.length };
-  }, [todayRows]);
+  const statusOptions = [
+    { value: 'all', label: isArabic ? 'الكل' : 'All' },
+    { value: 'pending', label: isArabic ? 'لسه ما اتأكدش' : 'Not confirmed' },
+    { value: 'confirmed', label: isArabic ? 'مؤكد' : 'Confirmed' },
+    { value: 'completed', label: isArabic ? 'منجز' : 'Completed' },
+    { value: 'off', label: isArabic ? 'ملغي أو ما جاش' : 'Cancelled or no-show' },
+  ].map((o) => ({ ...o, count: filtered.filter((r) => inStatus(r, o.value)).length }))
+    .filter((o) => o.value === 'all' || o.count > 0);
+  // Confirming the last pending one empties that filter: fall back to the whole day.
+  const shownStatus = statusOptions.some((o) => o.value === statusFilter) ? statusFilter : 'all';
+  const visible = filtered.filter((r) => inStatus(r, shownStatus));
 
   return (
     <Protected>
       <AppLayout>
-        <Box sx={{ position: 'relative', pb: 4 }}>
-          <Container maxWidth={false} disableGutters>
-            <Stack spacing={3}>
-              {/* Header + actions */}
-              <div
-                className="glass-panel"
-                style={{
-                  padding: '22px 26px',
-                  borderTop: '4px solid var(--brand-600)',
-                }}
-              >
-                <Box
-                  sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 2,
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                    <Box
-                      sx={{
-                        width: 54,
-                        height: 54,
-                        borderRadius: '16px',
-                        background: 'linear-gradient(135deg, var(--brand-600), var(--brand-700))',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        boxShadow: '0 8px 22px -4px rgba(var(--brand-rgb), 0.42)',
-                      }}
-                    >
-                      <CalendarTodayIcon sx={{ fontSize: 27, color: 'white' }} />
-                    </Box>
-                    <Box>
-                      <Typography variant="h4" fontWeight={900} sx={{ color: '#0f172a', fontSize: { xs: '1.35rem', md: '1.6rem' }, mb: 0.25 }}>
-                        {isArabic ? 'مواعيد اليوم' : "Today's Appointments"}
-                      </Typography>
-                      <Typography variant="body2" sx={{ color: '#64748b', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        <TrendingUpIcon sx={{ fontSize: 16, color: 'var(--brand-600)' }} />
-                        {filtered.length} {isArabic ? 'مواعيد' : 'appointment'}{filtered.length !== 1 ? 's' : ''}
-                      </Typography>
-                    </Box>
-                  </Box>
+        <Box sx={{ pb: 4, maxWidth: 1100, mx: 'auto' }}>
+          <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1.5} sx={{ mb: 2 }}>
+            <Box sx={{ flex: '1 1 220px', minWidth: 0 }}>
+              <Typography component="h1" fontWeight={900} sx={{ fontSize: { xs: 22, md: 26 } }}>
+                {isArabic ? 'مواعيد اليوم' : "Today's Appointments"}
+              </Typography>
+              <Typography color="text.secondary" fontWeight={600}>
+                {new Date().toLocaleDateString(isArabic ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
+              </Typography>
+            </Box>
+            <Button component={Link} href={historyHref} variant="outlined" startIcon={<HistoryIcon />} sx={{ ...ICON_GAP, borderRadius: '10px', fontWeight: 700 }}>
+              {isArabic ? 'السجل' : 'History'}
+            </Button>
+          </Stack>
 
-                  <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap' }}>
-                    <Button
-                      component={Link}
-                      href={historyHref}
-                      variant="outlined"
-                      startIcon={<HistoryIcon />}
-                      sx={{ borderRadius: '13px', px: 2.5, py: 1, bgcolor: '#ffffff' }}
-                    >
-                      {isArabic ? 'السجل' : 'History'}
-                    </Button>
-                    <Button
-                      component={Link}
-                      href={newHref}
-                      variant="contained"
-                      startIcon={<AddIcon />}
-                      sx={{ borderRadius: '13px', px: 2.5, py: 1 }}
-                    >
-                      {isArabic ? 'موعد جديد' : 'New Appointment'}
-                    </Button>
-                  </Stack>
-                </Box>
-              </div>
-
-              {/* Statistics Cards (Physio Accent KPIs) */}
-              {!loading && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
-                  <div className="glass-panel glass-panel-lift" style={{ padding: '20px', borderTop: '4px solid #2563eb' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                      <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#475569' }}>
-                        {isArabic ? 'إجمالي المواعيد' : 'Total Appointments'}
-                      </span>
-                      <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#eff6ff', color: '#2563eb', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <CalendarTodayIcon sx={{ fontSize: 21 }} />
-                      </div>
-                    </div>
-                    <div style={{ fontSize: '2rem', fontWeight: 900, color: '#0f172a', lineHeight: 1.1 }}>{stats.total}</div>
-                  </div>
-
-                  <div className="glass-panel glass-panel-lift" style={{ padding: '20px', borderTop: '4px solid #0ea5e9' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                      <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#475569' }}>
-                        {isArabic ? 'مؤكد' : 'Confirmed'}
-                      </span>
-                      <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#e0f2fe', color: '#0284c7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <EventAvailableIcon sx={{ fontSize: 21 }} />
-                      </div>
-                    </div>
-                    <div style={{ fontSize: '2rem', fontWeight: 900, color: '#0f172a', lineHeight: 1.1 }}>{stats.confirmed}</div>
-                  </div>
-
-                  <div className="glass-panel glass-panel-lift" style={{ padding: '20px', borderTop: '4px solid #10b981' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                      <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#475569' }}>
-                        {isArabic ? 'منجز' : 'Completed'}
-                      </span>
-                      <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#ecfdf5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <DoneAllIcon sx={{ fontSize: 21 }} />
-                      </div>
-                    </div>
-                    <div style={{ fontSize: '2rem', fontWeight: 900, color: '#0f172a', lineHeight: 1.1 }}>{stats.completed}</div>
-                  </div>
-                </div>
-              )}
-
-              {/* Clinic filter (toggle chips) */}
-              {clinics.length > 0 && (
-                <Paper
-                  elevation={0}
-                  sx={{
-                    p: 2.5,
-                    borderRadius: 4,
-                    background: 'linear-gradient(135deg, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.95) 100%)',
-                    backdropFilter: 'blur(20px) saturate(180%)',
-                    WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-                    border: '1.5px solid',
-                    borderColor: 'rgba(255,255,255,0.8)',
-                    boxShadow: '0 4px 16px rgba(0,0,0,0.06)',
-                  }}
-                >
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      gap: 1,
-                      overflowX: 'auto',
-                      pb: 0.5,
-                      px: 0.5,
-                      '&::-webkit-scrollbar': { height: 6 },
-                      '&::-webkit-scrollbar-thumb': {
-                        bgcolor: 'primary.main',
-                        borderRadius: 3,
-                        opacity: 0.3,
-                      },
-                      '&::-webkit-scrollbar-thumb:hover': {
-                        opacity: 0.5,
-                      },
-                    }}
-                  >
-                    <Chip
-                      clickable
-                      onClick={() => setSelectedClinicId('all')}
-                      color={selectedClinicId === 'all' ? 'primary' : 'default'}
-                      variant={selectedClinicId === 'all' ? 'filled' : 'outlined'}
-                      label={allLabel}
-                      sx={{
-                        borderRadius: 2.5,
-                        fontWeight: 700,
-                        flexShrink: 0,
-                        height: 36,
-                        transition: 'all 0.2s ease',
-                        ...(selectedClinicId === 'all' && {
-                          background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
-                          color: 'white',
-                          boxShadow: '0 4px 12px rgba(25, 118, 210, 0.3)',
-                          '&:hover': {
-                            boxShadow: '0 6px 16px rgba(25, 118, 210, 0.4)',
-                            transform: 'translateY(-2px)',
-                          },
-                        }),
-                        ...(selectedClinicId !== 'all' && {
-                          '&:hover': {
-                            borderColor: 'primary.main',
-                            bgcolor: 'primary.50',
-                            transform: 'translateY(-2px)',
-                          },
-                        }),
-                      }}
-                    />
-                    {clinics.map((c) => (
-                      <Chip
-                        key={c.id}
-                        clickable
-                        onClick={() => setSelectedClinicId(c.id)}
-                        color={selectedClinicId === c.id ? 'primary' : 'default'}
-                        variant={selectedClinicId === c.id ? 'filled' : 'outlined'}
-                        label={labelForClinicChip(c)}
-                        sx={{
-                          borderRadius: 2.5,
-                          fontWeight: 700,
-                          flexShrink: 0,
-                          height: 36,
-                          transition: 'all 0.2s ease',
-                          ...(selectedClinicId === c.id && {
-                            background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
-                            color: 'white',
-                            boxShadow: '0 4px 12px rgba(25, 118, 210, 0.3)',
-                            '&:hover': {
-                              boxShadow: '0 6px 16px rgba(25, 118, 210, 0.4)',
-                              transform: 'translateY(-2px)',
-                            },
-                          }),
-                          ...(selectedClinicId !== c.id && {
-                            '&:hover': {
-                              borderColor: 'primary.main',
-                              bgcolor: 'primary.50',
-                              transform: 'translateY(-2px)',
-                            },
-                          }),
-                        }}
-                      />
-                    ))}
-                  </Box>
-                </Paper>
-              )}
-
-              {/* Loading skeletons */}
-              {loading ? (
-                <Grid container spacing={2}>
-                  {Array.from({ length: 6 }).map((_, i) => (
-                    <Grid key={i} item xs={12}>
-                      <Skeleton
-                        variant="rounded"
-                        height={140}
-                        sx={{
-                          borderRadius: 5,
-                          background: 'linear-gradient(135deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.95) 100%)',
-                          backdropFilter: 'blur(20px)',
-                          WebkitBackdropFilter: 'blur(20px)',
-                          border: '1.5px solid',
-                          borderColor: 'rgba(255,255,255,0.8)',
-                          position: 'relative',
-                          overflow: 'hidden',
-                          '&::after': {
-                            content: '""',
-                            position: 'absolute',
-                            top: 0,
-                            left: '-100%',
-                            width: '100%',
-                            height: '100%',
-                            background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)',
-                            animation: 'shimmer 1.5s infinite',
-                          },
-                          '@keyframes shimmer': {
-                            '0%': { left: '-100%' },
-                            '100%': { left: '100%' },
-                          },
-                        }}
-                      />
-                    </Grid>
-                  ))}
-                </Grid>
-              ) : filtered.length === 0 ? (
-                <Paper
-                  elevation={0}
-                  sx={{
-                    p: 8,
-                    textAlign: 'center',
-                    borderRadius: 5,
-                    background: 'linear-gradient(135deg, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.95) 100%)',
-                    backdropFilter: 'blur(30px) saturate(180%)',
-                    WebkitBackdropFilter: 'blur(30px) saturate(180%)',
-                    border: '2px dashed',
-                    borderColor: 'rgba(25, 118, 210, 0.2)',
-                    position: 'relative',
-                    overflow: 'hidden',
-                    '&::before': {
-                      content: '""',
-                      position: 'absolute',
-                      top: -100,
-                      right: -100,
-                      width: 300,
-                      height: 300,
-                      borderRadius: '50%',
-                      background: 'radial-gradient(circle, rgba(25, 118, 210, 0.08) 0%, transparent 70%)',
-                      animation: 'pulse 4s ease-in-out infinite',
-                    },
-                    '&::after': {
-                      content: '""',
-                      position: 'absolute',
-                      bottom: -80,
-                      left: -80,
-                      width: 250,
-                      height: 250,
-                      borderRadius: '50%',
-                      background: 'radial-gradient(circle, rgba(66, 165, 245, 0.06) 0%, transparent 70%)',
-                      animation: 'pulse 4s ease-in-out infinite 2s',
-                    },
-                    '@keyframes pulse': {
-                      '0%, 100%': { transform: 'scale(1)', opacity: 1 },
-                      '50%': { transform: 'scale(1.1)', opacity: 0.8 },
-                    },
-                  }}
-                >
-                  <Box
-                    sx={{
-                      width: 100,
-                      height: 100,
-                      borderRadius: '50%',
-                      background: 'linear-gradient(135deg, rgba(25, 118, 210, 0.15) 0%, rgba(66, 165, 245, 0.1) 100%)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      mx: 'auto',
-                      mb: 4,
-                      position: 'relative',
-                      zIndex: 1,
-                      boxShadow: '0 8px 32px rgba(25, 118, 210, 0.2)',
-                      '&::before': {
-                        content: '""',
-                        position: 'absolute',
-                        inset: -4,
-                        borderRadius: '50%',
-                        background: 'linear-gradient(135deg, #1976d2, #42a5f5)',
-                        opacity: 0.2,
-                        filter: 'blur(12px)',
-                        zIndex: -1,
-                      },
-                    }}
-                  >
-                    <CalendarTodayIcon sx={{ fontSize: 48, color: 'primary.main', opacity: 0.8 }} />
-                  </Box>
-                  <Typography
-                    variant="h5"
-                    fontWeight={800}
-                    sx={{
-                      mb: 1.5,
-                      background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
-                      backgroundClip: 'text',
-                      WebkitBackgroundClip: 'text',
-                      WebkitTextFillColor: 'transparent',
-                      position: 'relative',
-                      zIndex: 1,
-                    }}
-                  >
-                    {isArabic ? 'لا توجد مواعيد اليوم' : 'No appointments today'}
-                  </Typography>
-                  <Typography
-                    variant="body1"
-                    color="text.secondary"
-                    sx={{ mb: 4, maxWidth: 450, mx: 'auto', position: 'relative', zIndex: 1, lineHeight: 1.7 }}
-                  >
-                    {isArabic
-                      ? 'أنشئ موعداً جديداً من صفحة المريض أو استخدم زر "موعد جديد" أعلاه'
-                      : 'Create a new appointment from the patient page or use the "New Appointment" button above'}
-                  </Typography>
-                  <Box sx={{ display: 'flex', gap: 2, justifyContent: 'center', flexWrap: 'wrap' }}>
-                    <Button
-                      component={Link}
-                      href={historyHref}
-                      variant="outlined"
-                      startIcon={<HistoryIcon />}
-                      sx={{
-                        borderRadius: 2.5,
-                        textTransform: 'none',
-                        fontWeight: 700,
-                        px: 2.5,
-                        borderWidth: 2,
-                        '&:hover': {
-                          borderWidth: 2,
-                          transform: 'translateY(-2px)',
-                          boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-                        },
-                        transition: 'all 0.2s ease',
-                      }}
-                    >
-                      {isArabic ? 'السجل' : 'History'}
-                    </Button>
-                    <Button
-                      component={Link}
-                      href={newHref}
-                      variant="contained"
-                      startIcon={<AddIcon />}
-                      sx={{
-                        borderRadius: 2.5,
-                        textTransform: 'none',
-                        fontWeight: 700,
-                        px: 2.5,
-                        background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
-                        boxShadow: '0 4px 16px rgba(25, 118, 210, 0.3)',
-                        '&:hover': {
-                          background: 'linear-gradient(135deg, #1565c0 0%, #1976d2 100%)',
-                          boxShadow: '0 6px 20px rgba(25, 118, 210, 0.4)',
-                          transform: 'translateY(-2px)',
-                        },
-                        transition: 'all 0.2s ease',
-                      }}
-                    >
-                      {isArabic ? 'موعد جديد' : 'New Appointment'}
-                    </Button>
-                  </Box>
-                </Paper>
-              ) : (
-                <Stack spacing={2.5}>
-                  {filtered.map((appt, index) => {
-                    const cid = appt.clinicId || appt.clinicID || '';
-                    const clinicLabel = cid ? clinicNameById.get(cid) : '';
-                    return (
-                      <Box
-                        key={appt.id}
-                        sx={{
-                          animation: `fadeInUp 0.5s ease-out ${index * 0.1}s both`,
-                          '@keyframes fadeInUp': {
-                            '0%': {
-                              opacity: 0,
-                              transform: 'translateY(20px)',
-                            },
-                            '100%': {
-                              opacity: 1,
-                              transform: 'translateY(0)',
-                            },
-                          },
-                        }}
-                      >
-                        <AppointmentCard
-                          appt={appt}
-                          isArabic={isArabic}
-                          confirming={confirmingId === appt.id}
-                          onConfirm={confirmAppt}
-                          detailHref={detailHref(appt.id)}
-                          clinicLabel={clinicLabel}
-                          hasAmHours={hasAmHours}
-                        />
-                      </Box>
-                    );
-                  })}
-                </Stack>
-              )}
+          {!loading && todayRows.length > 0 ? (
+            <Stack spacing={0.5} sx={{ mb: 2 }}>
+              {clinics.length > 1 ? (
+                <Choices label={isArabic ? 'العيادة' : 'Clinic'} value={selectedClinicId} onChange={setSelectedClinicId} options={clinicOptions} />
+              ) : null}
+              <Choices label={isArabic ? 'حالة الموعد' : 'Appointment status'} value={shownStatus} onChange={setStatusFilter} options={statusOptions} />
             </Stack>
+          ) : null}
 
-            {/* Floating Action Button (mobile friendly) */}
-            <Fab
-              color="primary"
-              aria-label="add"
-              onClick={() => router.push(newHref)}
-              sx={{
-                position: 'fixed',
-                bottom: 88,
-                right: isArabic ? 'auto' : 16,
-                left: isArabic ? 16 : 'auto',
-                zIndex: 1200,
-                display: { xs: 'flex', md: 'none' },
-                background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
-                boxShadow: '0 8px 24px rgba(25, 118, 210, 0.4)',
-                width: 56,
-                height: 56,
-                '&:hover': {
-                  background: 'linear-gradient(135deg, #1565c0 0%, #1976d2 100%)',
-                  boxShadow: '0 12px 32px rgba(25, 118, 210, 0.5)',
-                  transform: 'scale(1.1)',
-                },
-                transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-              }}
-            >
-              <AddIcon />
-            </Fab>
+          {loading ? (
+            <Stack spacing={1.25} aria-busy="true">
+              {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} variant="rounded" height={76} sx={{ borderRadius: '14px' }} />)}
+            </Stack>
+          ) : visible.length === 0 ? (
+            <Paper elevation={0} sx={{ px: 3, py: 6, textAlign: 'center', borderRadius: '14px', border: '1px solid', borderColor: 'divider' }}>
+              <CalendarTodayIcon sx={{ fontSize: 36, color: 'text.disabled', mb: 1 }} />
+              <Typography fontWeight={800} fontSize={18}>
+                {todayRows.length ? (isArabic ? 'مفيش مواعيد في العيادة دي النهارده' : 'No appointments at this clinic today') : (isArabic ? 'مفيش مواعيد النهارده' : 'No appointments today')}
+              </Typography>
+              <Button component={Link} href={newHref} variant="contained" startIcon={<AddIcon />} sx={{ ...ICON_GAP, mt: 2, borderRadius: '10px', fontWeight: 800 }}>
+                {isArabic ? 'احجز موعد' : 'Book an appointment'}
+              </Button>
+            </Paper>
+          ) : (
+            <Stack component="ul" spacing={1.25} sx={{ listStyle: 'none', p: 0, m: 0 }}>
+              {visible.map((appt) => (
+                <AppointmentCard
+                  key={appt.id}
+                  appt={appt}
+                  isArabic={isArabic}
+                  confirming={confirmingId === appt.id}
+                  onConfirm={confirmAppt}
+                  detailHref={detailHref(appt.id)}
+                  clinicLabel={clinics.length > 1 && selectedClinicId === 'all' ? clinicNameById.get(appt.clinicId || appt.clinicID || '') : ''}
+                  hasAmHours={hasAmHours}
+                />
+              ))}
+            </Stack>
+          )}
 
-            {/* Snackbars */}
-            <Snackbar
-              open={Boolean(error)}
-              autoHideDuration={4000}
-              onClose={() => setError('')}
-              anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-            >
-              <Alert severity="error" onClose={() => setError('')}>{error}</Alert>
-            </Snackbar>
-
-            <Snackbar
-              open={Boolean(ok)}
-              autoHideDuration={2500}
-              onClose={() => setOk('')}
-              anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-            >
-              <Alert severity="success" onClose={() => setOk('')}>{ok}</Alert>
-            </Snackbar>
-          </Container>
+          <Snackbar open={Boolean(error)} autoHideDuration={4000} onClose={() => setError('')} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+            <Alert severity="error" onClose={() => setError('')}>{error}</Alert>
+          </Snackbar>
+          <Snackbar open={Boolean(ok)} autoHideDuration={2500} onClose={() => setOk('')} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+            <Alert severity="success" onClose={() => setOk('')}>{ok}</Alert>
+          </Snackbar>
         </Box>
       </AppLayout>
     </Protected>
