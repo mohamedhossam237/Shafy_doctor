@@ -129,10 +129,10 @@ function DraftNote({ status, t }) {
   return note ? <Typography role="status" variant="body2" fontWeight={700}>{t(note.ar, note.en)}</Typography> : null;
 }
 
-function Card({ icon, title, children, sx, hidden = false, id }) {
+function Card({ icon, title, children, sx, hidden = false, id, ref }) {
   if (hidden) return null;
   return (
-    <Paper id={id} elevation={0} sx={{ p: { xs: 2, md: 2.5 }, borderRadius: '16px', border: '1px solid', borderColor: 'divider', ...sx }}>
+    <Paper ref={ref} id={id} elevation={0} sx={{ p: { xs: 2, md: 2.5 }, borderRadius: '16px', border: '1px solid', borderColor: 'divider', ...sx }}>
       {title ? (
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
           {icon}
@@ -230,6 +230,19 @@ export default function AppointmentPage() {
   const [dictationOpen, setDictationOpen] = React.useState(false);
   const [sessionRecord, setSessionRecord] = React.useState(null); // reviewed session waiting to be saved with the report
   const [sessionOpen, setSessionOpen] = React.useState(false);
+  // While a session is open the header scrolls up until only its recording bar is left on screen.
+  const [pinned, setPinned] = React.useState({ above: 0, height: 0 });
+  const headerSpace = pinned.height;
+  const headerWatch = React.useRef(null);
+  const headerRef = React.useCallback((node) => {
+    headerWatch.current?.disconnect();
+    if (!node || !sessionOpen) { setPinned({ above: 0, height: 0 }); return; }
+    headerWatch.current = new ResizeObserver(() => {
+      const above = Math.max(0, node.lastElementChild.offsetTop - 8);
+      setPinned({ above, height: node.offsetHeight - above + 8 });
+    });
+    headerWatch.current.observe(node);
+  }, [sessionOpen]);
   const [dictating, setDictating] = React.useState(false);
   const [sendRx, setSendRx] = React.useState(true);
   const [savedReportId, setSavedReportId] = React.useState(null);
@@ -839,7 +852,8 @@ export default function AppointmentPage() {
   return (
     <AppLayout title={reportOnly ? t('تقرير جديد', 'New report') : t('تفاصيل الموعد', 'Appointment details')} subtitle="">
       <Box dir={dir} sx={{ pb: 16, '& .MuiButton-startIcon': { marginInline: '0 6px' } }}>
-        <Card sx={{ mb: 2 }}>
+        {/* Stays in sight while a session is open, so recording can always be paused. */}
+        <Card ref={headerRef} sx={{ mb: 2, ...(sessionOpen ? { position: 'sticky', top: { xs: 68 - pinned.above, md: 82 - pinned.above }, zIndex: 30 } : {}) }}>
           <Stack direction="row" alignItems="center" gap={1.5}>
             <IconButton onClick={() => router.back()} aria-label={t('رجوع', 'Back')} edge="start">
               <ArrowBackIcon sx={{ transform: isArabic ? 'scaleX(-1)' : 'none' }} />
@@ -864,6 +878,18 @@ export default function AppointmentPage() {
             </Stack>
           ) : null}
           {writing ? <Box sx={{ display: { xs: 'block', sm: 'none' }, mt: draftStatus ? 1 : 0, color: draftStatus === 'failed' ? 'error.main' : 'text.secondary' }}><DraftNote status={draftStatus} t={t} /></Box> : null}
+          {uid && ownsAppt && !rep && !gone ? (
+            <SessionRecorder
+              key={appt.id} uid={uid} appointmentId={appt.id} isArabic={isArabic} micBusy={dictating} quiet={saveOnly} ready={reportLoaded}
+              onOpenChange={(open) => { setSessionOpen(open); if (open) setReportOpen(true); }}
+              onApply={(record, text) => {
+                setSessionRecord((previous) => mergeSessions(previous, record));
+                if (text) setForm((f) => ({ ...f, complaint: f.complaint ? `${f.complaint}\n${text}` : text }));
+                setDirty(true);
+                notify(t('اتضاف للتقرير. راجعه واحفظ.', 'Added to the report. Review it and save.'), 'success');
+              }}
+            />
+          ) : null}
         </Card>
 
         <Box sx={{ display: 'grid', gridTemplateColumns: wide && showFile ? 'minmax(0, 1fr) 380px' : 'minmax(0, 1fr)', gap: 2, alignItems: 'start' }}>
@@ -982,23 +1008,6 @@ export default function AppointmentPage() {
                 {procedureSummary && <Typography variant="body2" sx={{ mt: 1, fontWeight: 700 }}>{procedureSummary}</Typography>}
               </Box>}
               </Card>
-            ) : null}
-            {uid && ownsAppt ? (
-              <SessionRecorder
-                key={appt.id}
-                uid={uid}
-                appointmentId={appt.id}
-                isArabic={isArabic}
-                collapsed={activeStep !== 'report'}
-                micBusy={dictating}
-                onOpenChange={setSessionOpen}
-                onApply={(record, text) => {
-                  setSessionRecord((previous) => mergeSessions(previous, record));
-                  if (text) setForm((f) => ({ ...f, complaint: f.complaint ? `${f.complaint}\n${text}` : text }));
-                  setDirty(true);
-                  notify(t('اتضاف للتقرير. راجعه واحفظ.', 'Added to the report. Review it and save.'), 'success');
-                }}
-              />
             ) : null}
             {activeStep === 'report' && sessionRecord ? <SavedSession record={sessionRecord} isArabic={isArabic} /> : null}
             {dentist && activeStep === 'dental' && patientId && (
@@ -1350,7 +1359,7 @@ export default function AppointmentPage() {
           </Stack>
 
           {wide && showFile && filePanel ? (
-            <Paper elevation={0} component="aside" sx={{ position: 'sticky', top: 88, display: 'flex', maxHeight: 'max(360px, calc(100vh - 330px))', '& > section': { flex: 1, height: 'auto', minWidth: 0 }, borderRadius: '16px', border: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
+            <Paper elevation={0} component="aside" sx={{ position: 'sticky', top: 88 + headerSpace, display: 'flex', maxHeight: `max(360px, calc(100vh - ${330 + headerSpace}px))`, '& > section': { flex: 1, height: 'auto', minWidth: 0 }, borderRadius: '16px', border: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
               {filePanel}
             </Paper>
           ) : null}

@@ -1,9 +1,11 @@
 'use client';
 import * as React from 'react';
 import {
-  Alert, Box, Button, Checkbox, Chip, CircularProgress, FormControlLabel, IconButton, Menu, MenuItem, Paper, Stack, TextField, Typography,
+  Alert, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogContent, DialogTitle, FormControlLabel, IconButton, Menu, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
+import CloseIcon from '@mui/icons-material/Close';
 import FiberManualRecordIcon from '@mui/icons-material/FiberManualRecord';
+import MicIcon from '@mui/icons-material/Mic';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import RecordVoiceOverIcon from '@mui/icons-material/RecordVoiceOver';
@@ -33,12 +35,14 @@ async function callSession(action, phrases) {
 
 /**
  * Records a visit as text: listen → review who said what → report of the patient's words → add to the visit report.
- * Phases: idle | listening | paused | speakers | report. Keep it mounted while the doctor moves between visit steps;
- * `collapsed` shows only the recording bar.
+ * Phases: idle | listening | paused | speakers | report.
+ * Lives in the page header: the main button until a session starts, then the recording bar. Reviewing opens a
+ * dialog, so the header stays short.
+ * `quiet`: the visit is over, so recording is no longer the main action. `ready`: the report can take the words.
  * onOpenChange(true) means there is a session that has not been added to the report yet.
  */
 export default function SessionRecorder({
-  uid, appointmentId, isArabic = true, collapsed = false, micBusy = false, onApply, onOpenChange,
+  uid, appointmentId, isArabic = true, micBusy = false, quiet = false, ready = true, onApply, onOpenChange,
   request = callSession,
 }) {
   const t = (ar, en) => (isArabic ? ar : en);
@@ -52,7 +56,7 @@ export default function SessionRecorder({
   const [expanded, setExpanded] = React.useState(false); // before a session starts, only its title takes room
   const [support, setSupport] = React.useState('yes');
   const listenerRef = React.useRef(null);
-  const boxRef = React.useRef(null);
+  const [reviewing, setReviewing] = React.useState(false);
   const aliveRef = React.useRef(true);
   const { phase, phrases, report, seconds } = state;
   const patch = (changes) => setState((s) => ({ ...s, ...(typeof changes === 'function' ? changes(s) : changes) }));
@@ -86,8 +90,6 @@ export default function SessionRecorder({
     navigator.wakeLock?.request('screen').then((l) => { lock = l; if (!aliveRef.current) l.release(); }).catch(() => {});
     return () => { clearInterval(id); lock?.release?.().catch?.(() => {}); };
   }, [phase]);
-
-  React.useEffect(() => { if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight; }, [phrases.length, interim]);
 
   const statusText = (status) => ({
     'not-allowed': t('المتصفح مش سامح بالمايك. اسمح بيه من إعدادات الموقع وبعدها دوس كمّل.', 'The microphone is blocked. Allow it in the site settings, then press Resume.'),
@@ -146,6 +148,7 @@ export default function SessionRecorder({
       return;
     }
     patch({ phase: 'speakers' });
+    setReviewing(true);
     await suggestSpeakers(list);
   };
 
@@ -163,7 +166,7 @@ export default function SessionRecorder({
   };
 
   const reset = () => {
-    setState(EMPTY); setConsent(false); setInterim(''); setProblem(''); setConfirmDiscard(false);
+    setState(EMPTY); setExpanded(false); setReviewing(false); setConsent(false); setInterim(''); setProblem(''); setConfirmDiscard(false);
   };
   const discard = async () => {
     await listenerRef.current?.stop();
@@ -197,10 +200,12 @@ export default function SessionRecorder({
       <Button size="small" variant="contained" onClick={finish} disabled={busy} sx={{ fontWeight: 900 }}>
         {busy ? <CircularProgress size={18} color="inherit" /> : t('إنهاء ومراجعة', 'Finish and review')}
       </Button>
+      <IconButton size="small" color="error" onClick={() => setConfirmDiscard(true)} disabled={busy} aria-label={t('إلغاء الجلسة', 'Discard session')}><DeleteOutlineIcon fontSize="small" /></IconButton>
     </Stack>
   );
   const recording = phase === 'listening' || phase === 'paused';
-  if (collapsed && !recording) return null;
+  const inReview = phase === 'speakers' || phase === 'report';
+  const heard = interim ? `${interim}…` : phrases.at(-1)?.text;
 
   const discardRow = confirmDiscard ? (
     <Alert severity="warning" sx={{ mt: 1.5 }} action={(
@@ -216,19 +221,26 @@ export default function SessionRecorder({
   );
 
   return (
-    <Paper elevation={0} dir={isArabic ? 'rtl' : 'ltr'} sx={{ px: 2.5, py: phase === 'idle' && !expanded ? 1 : 2, borderRadius: '16px', border: '1px solid', borderColor: phase === 'listening' ? '#fca5a5' : 'divider' }}>
-      {!collapsed && (
-        <Stack direction="row" spacing={1} useFlexGap alignItems="center" sx={{ mb: phase === 'idle' && !expanded ? 0 : 1 }}>
-          <RecordVoiceOverIcon color="primary" fontSize="small" />
-          <Typography fontWeight={800} fontSize={15} sx={{ flex: 1 }}>{t('تسجيل الجلسة وكلام المريض', 'Visit session')}</Typography>
-          {phase === 'idle' ? (
-            <Button size="small" aria-expanded={expanded} onClick={() => setExpanded((x) => !x)} sx={{ fontWeight: 700 }}>
-              {expanded ? t('إخفاء', 'Hide') : t('سجّل الجلسة', 'Record the session')}
-            </Button>
-          ) : null}
+    <Box dir={isArabic ? 'rtl' : 'ltr'} sx={{
+      mt: 1.5, px: 2, py: 1.25, borderRadius: '12px', border: '1px solid',
+      borderColor: phase === 'listening' ? '#fca5a5' : 'divider', bgcolor: phase === 'listening' ? '#fef2f2' : 'action.hover',
+    }}>
+      {phase === 'idle' ? (
+        <Stack direction="row" flexWrap="wrap" gap={1.5} alignItems="center" sx={{ mb: expanded ? 1 : 0 }}>
+          <RecordVoiceOverIcon color="primary" sx={{ display: { xs: 'none', sm: 'block' } }} />
+          <Box sx={{ flex: '1 1 220px', minWidth: 0, display: { xs: quiet || expanded ? 'block' : 'none', sm: 'block' } }}>
+            <Typography fontWeight={800} fontSize={15}>{t('تسجيل الجلسة وكلام المريض', 'Visit session')}</Typography>
+            {!expanded ? <Typography variant="body2" color="text.secondary">{t('شافي يكتب الكلام ويجهّز تقرير بكلام المريض', 'Shafy writes the conversation and drafts the patient’s words')}</Typography> : null}
+          </Box>
+          <Button
+            variant={expanded ? 'text' : quiet ? 'outlined' : 'contained'} aria-expanded={expanded} onClick={() => setExpanded((x) => !x)}
+            startIcon={expanded ? null : <MicIcon />} sx={{ gap: 1, '& .MuiButton-startIcon': { m: 0 }, fontWeight: 800, borderRadius: '10px', px: 2.5, flex: { xs: expanded || quiet ? 'none' : '1 1 100%', sm: 'none' } }}
+          >
+            {expanded ? t('إخفاء', 'Hide') : t('سجّل الجلسة', 'Record the session')}
+          </Button>
         </Stack>
-      )}
-      {problem ? <Alert severity="warning" sx={{ mb: 1.5 }}>{problem}</Alert> : null}
+      ) : null}
+      {problem && !reviewing ? <Alert severity="warning" sx={{ mb: 1.5 }}>{problem}</Alert> : null}
 
       {phase === 'idle' && expanded && (support !== 'yes' ? (
         <Alert severity="info">
@@ -260,71 +272,79 @@ export default function SessionRecorder({
       {recording && (
         <>
           {recordingBar}
-          {!collapsed && (
+          <Typography variant="body2" color="text.secondary" noWrap sx={{ mt: 0.5 }}>{heard || t('الكلام هيظهر هنا', 'The conversation will appear here')}</Typography>
+          {confirmDiscard ? discardRow : null}
+        </>
+      )}
+
+      {inReview ? (
+        <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1.5}>
+          <Typography variant="body2" fontWeight={700} sx={{ flex: 1 }}>{t('الجلسة لسه ما اتضافتش للتقرير', 'The session has not been added to the report yet')}</Typography>
+          <Button variant="contained" onClick={() => setReviewing(true)} sx={{ fontWeight: 800, borderRadius: '10px' }}>{t('راجع الجلسة', 'Review the session')}</Button>
+        </Stack>
+      ) : null}
+
+      <Dialog open={reviewing && inReview} onClose={() => setReviewing(false)} fullWidth maxWidth="md" dir={isArabic ? 'rtl' : 'ltr'}>
+        <DialogTitle component="div" sx={{ display: 'flex', alignItems: 'center', fontWeight: 900 }}>
+          <Box sx={{ flex: 1 }}>{t('مراجعة الجلسة', 'Review the session')}</Box>
+          <IconButton onClick={() => setReviewing(false)} aria-label={t('اقفل، والجلسة تفضل محفوظة', 'Close and keep the session')}><CloseIcon /></IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          {problem ? <Alert severity="warning" sx={{ mb: 1.5 }}>{problem}</Alert> : null}
+          {phase === 'speakers' && (
             <>
-              <Box ref={boxRef} aria-live="off" sx={{ mt: 1.5, maxHeight: 220, overflowY: 'auto', bgcolor: '#f8fafc', borderRadius: 2.5, p: 1.5 }}>
-                {phrases.map((p, i) => <Typography key={i} variant="body2" sx={{ mb: 0.5 }}>{p.text}</Typography>)}
-                {interim ? <Typography variant="body2" color="text.secondary" fontStyle="italic">{interim}…</Typography> : null}
-                {!phrases.length && !interim ? <Typography variant="body2" color="text.secondary">{t('الكلام هيظهر هنا', 'The conversation will appear here')}</Typography> : null}
-              </Box>
+              <Typography fontWeight={900}>{t('راجع مين قال إيه', 'Check who said what')}</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                {t('شافي بيقترح وممكن يغلط. دوس على اسم المتكلم لتغييره، وصحّح أي كلمة غلط. الجمل اللي «مش محدد» مش هتدخل التقرير.',
+                  'These are suggestions and can be wrong. Tap a speaker to change it and fix any wrong word. “Unclear” lines are left out of the report.')}
+              </Typography>
+              {busy ? <Stack direction="row" spacing={1} sx={{ mb: 1 }}><CircularProgress size={18} /><Typography variant="body2">{t('لحظة واحدة…', 'One moment…')}</Typography></Stack> : null}
+              <Stack spacing={1} sx={{ pt: 0.5 }}>
+                {phrases.map((p, i) => {
+                  const info = SPEAKER_INFO[p.speaker] || SPEAKER_INFO.unclear;
+                  return (
+                    <Stack key={i} direction="row" spacing={1} alignItems="flex-start">
+                      <Chip clickable disabled={busy} label={t(info.ar, info.en)} aria-label={`${t('المتكلم', 'Speaker')}: ${t(info.ar, info.en)}`}
+                        onClick={(e) => setMenu({ anchor: e.currentTarget, index: i })}
+                        sx={{ bgcolor: info.bg, color: info.color, fontWeight: 900, minWidth: 84, mt: 0.5 }} />
+                      <TextField fullWidth multiline size="small" value={p.text} disabled={busy} onChange={(e) => setPhrase(i, { text: e.target.value })} />
+                      <IconButton size="small" disabled={busy} aria-label={t('امسح الجملة', 'Delete line')} onClick={() => patch((s) => ({ phrases: s.phrases.filter((_, j) => j !== i) }))}>
+                        <DeleteOutlineIcon fontSize="small" />
+                      </IconButton>
+                    </Stack>
+                  );
+                })}
+              </Stack>
+              <Menu open={!!menu} anchorEl={menu?.anchor} onClose={() => setMenu(null)}>
+                {Object.entries(SPEAKER_INFO).map(([key, info]) => (
+                  <MenuItem key={key} onClick={() => { setPhrase(menu.index, { speaker: key }); setMenu(null); }}>{t(info.ar, info.en)}</MenuItem>
+                ))}
+              </Menu>
+              <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1} sx={{ mt: 2 }}>
+                <Button variant="contained" onClick={makeReport} sx={{ fontWeight: 900 }}
+                  disabled={busy || !phrases.some((p) => p.text.trim() && (p.speaker === 'patient' || p.speaker === 'companion'))}>
+                  {t('راجعتهم، اعمل التقرير', 'Reviewed, write the report')}
+                </Button>
+                <Button onClick={() => suggestSpeakers(phrases)} disabled={busy}>{t('اقترح المتكلمين تاني', 'Suggest speakers again')}</Button>
+                <Button onClick={() => { setReviewing(false); patch({ phase: 'paused' }); }} disabled={busy}>{t('ارجع للتسجيل', 'Back to recording')}</Button>
+              </Stack>
               {discardRow}
             </>
           )}
-        </>
-      )}
 
-      {phase === 'speakers' && (
-        <>
-          <Typography fontWeight={900}>{t('راجع مين قال إيه', 'Check who said what')}</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-            {t('شافي بيقترح وممكن يغلط. دوس على اسم المتكلم لتغييره، وصحّح أي كلمة غلط. الجمل اللي «مش محدد» مش هتدخل التقرير.',
-              'These are suggestions and can be wrong. Tap a speaker to change it and fix any wrong word. “Unclear” lines are left out of the report.')}
-          </Typography>
-          {busy ? <Stack direction="row" spacing={1} sx={{ mb: 1 }}><CircularProgress size={18} /><Typography variant="body2">{t('لحظة واحدة…', 'One moment…')}</Typography></Stack> : null}
-          <Stack spacing={1} sx={{ maxHeight: 420, overflowY: 'auto', pt: 0.5 }}>
-            {phrases.map((p, i) => {
-              const info = SPEAKER_INFO[p.speaker] || SPEAKER_INFO.unclear;
-              return (
-                <Stack key={i} direction="row" spacing={1} alignItems="flex-start">
-                  <Chip clickable disabled={busy} label={t(info.ar, info.en)} aria-label={`${t('المتكلم', 'Speaker')}: ${t(info.ar, info.en)}`}
-                    onClick={(e) => setMenu({ anchor: e.currentTarget, index: i })}
-                    sx={{ bgcolor: info.bg, color: info.color, fontWeight: 900, minWidth: 84, mt: 0.5 }} />
-                  <TextField fullWidth multiline size="small" value={p.text} disabled={busy} onChange={(e) => setPhrase(i, { text: e.target.value })} />
-                  <IconButton size="small" disabled={busy} aria-label={t('امسح الجملة', 'Delete line')} onClick={() => patch((s) => ({ phrases: s.phrases.filter((_, j) => j !== i) }))}>
-                    <DeleteOutlineIcon fontSize="small" />
-                  </IconButton>
-                </Stack>
-              );
-            })}
-          </Stack>
-          <Menu open={!!menu} anchorEl={menu?.anchor} onClose={() => setMenu(null)}>
-            {Object.entries(SPEAKER_INFO).map(([key, info]) => (
-              <MenuItem key={key} onClick={() => { setPhrase(menu.index, { speaker: key }); setMenu(null); }}>{t(info.ar, info.en)}</MenuItem>
-            ))}
-          </Menu>
-          <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1} sx={{ mt: 2 }}>
-            <Button variant="contained" onClick={makeReport} sx={{ fontWeight: 900 }}
-              disabled={busy || !phrases.some((p) => p.text.trim() && (p.speaker === 'patient' || p.speaker === 'companion'))}>
-              {t('راجعتهم، اعمل التقرير', 'Reviewed, write the report')}
-            </Button>
-            <Button onClick={() => suggestSpeakers(phrases)} disabled={busy}>{t('اقترح المتكلمين تاني', 'Suggest speakers again')}</Button>
-            <Button onClick={() => patch({ phase: 'paused' })} disabled={busy}>{t('ارجع للتسجيل', 'Back to recording')}</Button>
-          </Stack>
-          {discardRow}
-        </>
-      )}
-
-      {phase === 'report' && (
-        <>
-          <Typography fontWeight={900}>{t('تقرير كلام المريض', 'What the patient said')}</Typography>
-          <SessionReportView report={report} phrases={phrases} isArabic={isArabic} />
-          <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1} sx={{ mt: 2 }}>
-            <Button variant="contained" onClick={apply} sx={{ fontWeight: 900 }}>{t('إضافة للتقرير', 'Add to the report')}</Button>
-            <Button onClick={() => patch({ phase: 'speakers' })}>{t('عدّل النص والمتكلمين', 'Edit text and speakers')}</Button>
-          </Stack>
-          {discardRow}
-        </>
-      )}
-    </Paper>
+          {phase === 'report' && (
+            <>
+              <Typography fontWeight={900}>{t('تقرير كلام المريض', 'What the patient said')}</Typography>
+              <SessionReportView report={report} phrases={phrases} isArabic={isArabic} />
+              <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1} sx={{ mt: 2 }}>
+                <Button variant="contained" onClick={apply} disabled={!ready} sx={{ fontWeight: 900 }}>{t('إضافة للتقرير', 'Add to the report')}</Button>
+                <Button onClick={() => patch({ phase: 'speakers' })}>{t('عدّل النص والمتكلمين', 'Edit text and speakers')}</Button>
+              </Stack>
+              {discardRow}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </Box>
   );
 }
