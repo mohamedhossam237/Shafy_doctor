@@ -39,9 +39,10 @@ export default function ClinicalNoteFields({
           ? (isDental ? labels.dentalAr : labels.ar)
           : (isDental ? labels.dentalEn : labels.en);
         return (
-          <Grid item {...columnProps} key={key}>
+          <Grid key={key} size={columnProps}>
             {fieldExtra?.(key)}
             <TextField
+              id={field.id}
               label={label}
               fullWidth
               sx={fieldSx}

@@ -1,113 +1,147 @@
 'use client';
 import * as React from 'react';
-import { Box, Button, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Stack, TextField, Typography } from '@mui/material';
 import MicIcon from '@mui/icons-material/Mic';
-import StopIcon from '@mui/icons-material/Stop';
+import PauseIcon from '@mui/icons-material/Pause';
+import { createSessionListener } from '@/lib/session/listener';
+import { clearDraft, loadDraft, saveDraft } from '@/lib/session/draft';
 
-const getRecognition = () => {
-  if (typeof window === 'undefined') return null;
-  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
-};
+const getRecognition = () => (typeof window === 'undefined' ? null : window.SpeechRecognition || window.webkitSpeechRecognition || null);
+const add = (a, b) => (a && b ? `${a} ${b}` : a || b);
 
 /**
- * Dictation in Egyptian Arabic (ar-EG) with the browser's speech recognition (Chrome / Edge).
- * Shows the live transcript and hands the full text to `onText` when the doctor stops.
+ * The doctor dictates the whole report, with pauses, in Egyptian Arabic and English terms.
+ * `onText(words)` writes the report and resolves to false when it could not; the words then stay here for another try.
+ * Unfinished words are kept on this device under `visitId`.
  */
-export default function DictationButton({ onText, onError, onListeningChange, disabled = false, isArabic = true }) {
-  const [listening, setListening] = React.useState(false);
+export default function DictationButton({ uid, visitId, onText, onListeningChange, onOpenChange, disabled = false, isArabic = true }) {
+  const [phase, setPhase] = React.useState('idle'); // idle | listening | paused | writing
+  const [words, setWords] = React.useState('');
   const [interim, setInterim] = React.useState('');
+  const [problem, setProblem] = React.useState('');
   const [supported, setSupported] = React.useState(true);
-  const recRef = React.useRef(null);
-  const finals = React.useRef([]);
-  const onTextRef = React.useRef(onText);
-  const onErrorRef = React.useRef(onError);
-  onTextRef.current = onText;
-  onErrorRef.current = onError;
+  const listener = React.useRef(null);
+  const alive = React.useRef(true);
+  const said = React.useRef('');
+  const lastPhrase = React.useRef('');
+  const live = React.useRef(null);
   const t = (ar, en) => (isArabic ? ar : en);
+  const draftId = `${visitId}:dictation`;
 
-  React.useEffect(() => {
-    setSupported(!!getRecognition());
-    return () => recRef.current?.abort?.();
-  }, []);
-
-  const listeningRef = React.useRef(onListeningChange);
-  listeningRef.current = onListeningChange;
-  React.useEffect(() => { listeningRef.current?.(listening); }, [listening]);
-  React.useEffect(() => () => listeningRef.current?.(false), []);
-
-  const start = () => {
-    const Recognition = getRecognition();
-    if (!Recognition) {
-      onErrorRef.current?.(t('المتصفح ده مش بيدعم الإملاء الصوتي. استخدم Chrome أو Edge.', 'This browser does not support dictation. Use Chrome or Edge.'));
-      return;
-    }
-    const rec = new Recognition();
-    rec.lang = 'ar-EG';
-    rec.continuous = true;
-    rec.interimResults = true;
-    finals.current = [];
-    setInterim('');
-
-    rec.onresult = (ev) => {
-      let live = '';
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        const r = ev.results[i];
-        const text = r[0]?.transcript || '';
-        if (r.isFinal) {
-          if (text.trim()) finals.current.push(text.trim());
-        } else {
-          live += text;
-        }
-      }
-      setInterim(live);
-    };
-    rec.onerror = (ev) => {
-      if (ev?.error === 'no-speech' || ev?.error === 'aborted') return;
-      onErrorRef.current?.(ev?.error === 'not-allowed'
-        ? t('لازم تسمح للمتصفح يستخدم المايك.', 'Allow the browser to use the microphone.')
-        : t(`حصلت مشكلة في التعرّف على الصوت (${ev?.error || 'خطأ'}).`, `Speech recognition failed (${ev?.error || 'error'}).`));
-    };
-    rec.onend = () => {
-      setListening(false);
-      recRef.current = null;
-      const all = finals.current.join(' ').trim();
-      finals.current = [];
-      setInterim('');
-      if (all) onTextRef.current?.(all);
-    };
-
-    try {
-      rec.start();
-      recRef.current = rec;
-      setListening(true);
-    } catch (e) {
-      onErrorRef.current?.(e?.message || t('تعذر تشغيل المايك', 'Could not start the microphone'));
-    }
+  const keep = (text) => {
+    said.current = text;
+    if (alive.current) setWords(text);
+    if (text.trim()) saveDraft(localStorage, uid, draftId, { text });
+    else clearDraft(localStorage, uid, draftId);
   };
 
-  const stop = () => recRef.current?.stop();
+  React.useEffect(() => {
+    alive.current = true;
+    setSupported(Boolean(getRecognition()));
+    const saved = loadDraft(localStorage, uid, draftId)?.text;
+    if (saved) { said.current = saved; setWords(saved); setPhase('paused'); }
+    return () => { listener.current?.stop(); alive.current = false; };
+  }, [uid, draftId]);
 
-  return (
-    <Box>
-      <Button
-        fullWidth variant="contained" disabled={disabled && !listening} onClick={listening ? stop : start}
-        startIcon={listening ? <StopIcon /> : <MicIcon />}
-        sx={{
-          py: 1.5, borderRadius: 3, fontWeight: 900, textTransform: 'none',
-          bgcolor: listening ? '#dc2626' : '#7c3aed', '&:hover': { bgcolor: listening ? '#b91c1c' : '#6d28d9' },
-          animation: listening ? 'dictPulse 1.2s ease-in-out infinite' : 'none',
-          '@keyframes dictPulse': { '0%,100%': { boxShadow: '0 0 0 0 rgba(220,38,38,0.4)' }, '50%': { boxShadow: '0 0 0 8px rgba(220,38,38,0)' } },
-        }}
-      >
-        {listening ? t('وقّف وحوّل لتقرير', 'Stop and turn into a report') : t('اتكلم بالعامية وهنكتب التقرير', 'Dictate in Arabic and we will write the report')}
-      </Button>
-      {listening ? (
-        <Typography sx={{ mt: 1, color: '#6d28d9', fontWeight: 700 }}>{interim || t('سامعك… اتكلم براحتك', 'Listening…')}</Typography>
-      ) : !supported ? (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-          {t('الإملاء الصوتي محتاج Chrome أو Edge.', 'Dictation needs Chrome or Edge.')}
+  const report = React.useRef({});
+  report.current = { onListeningChange, onOpenChange };
+  React.useEffect(() => {
+    report.current.onListeningChange?.(phase === 'listening');
+    report.current.onOpenChange?.(phase !== 'idle');
+  }, [phase]);
+  React.useEffect(() => () => { report.current.onListeningChange?.(false); report.current.onOpenChange?.(false); }, []);
+  React.useEffect(() => { if (live.current) live.current.scrollTop = live.current.scrollHeight; }, [words, interim]);
+
+  const listen = () => {
+    setProblem('');
+    lastPhrase.current = '';
+    listener.current = createSessionListener({
+      Recognition: getRecognition(),
+      growingFinals: /Android/i.test(navigator.userAgent),
+      onPhrase: (text) => { lastPhrase.current = text; keep(add(said.current, text)); },
+      onReplaceLast: (text) => {
+        keep(add(said.current.slice(0, said.current.length - lastPhrase.current.length).trim(), text));
+        lastPhrase.current = text;
+      },
+      onInterim: (text) => { if (alive.current) setInterim(text); },
+      onStatus: (status) => {
+        if (!alive.current || status === 'listening') return;
+        if (status !== 'stopped') {
+          setProblem(status === 'not-allowed'
+            ? t('المتصفح مش مسموح له يستخدم المايك. اسمح بيه من جنب عنوان الصفحة ودوس كمّل.', 'The browser may not use the microphone. Allow it next to the address and press Resume.')
+            : t('التعرف على الكلام وقف. اللي قلته محفوظ، دوس كمّل.', 'Listening stopped. Your words are safe; press Resume.'));
+        }
+        setPhase((x) => (x === 'listening' ? 'paused' : x));
+      },
+    });
+    setPhase('listening');
+    listener.current.start();
+  };
+
+  const close = () => { keep(''); setInterim(''); setProblem(''); setPhase('idle'); };
+  const write = async () => {
+    setPhase('writing');
+    await listener.current?.stop();
+    if (!alive.current) return;
+    const text = said.current.trim();
+    if (!text) { setProblem(t('مفيش كلام اتسمع. قرّب من المايك ودوس كمّل.', 'Nothing was heard. Move closer to the microphone and press Resume.')); setPhase('paused'); return; }
+    const done = await Promise.resolve(onText(text)).catch(() => false);
+    if (!alive.current) return;
+    if (done === false) {
+      setProblem(t('ماقدرناش نكتب التقرير دلوقتي. كلامك محفوظ، جرّب تاني.', 'Could not write the report now. Your words are safe; try again.'));
+      setPhase('paused');
+    } else close();
+  };
+  const cancel = async () => {
+    if (said.current.trim() && !window.confirm(t('كلامك هيتمسح. تكمل؟', 'Your words will be deleted. Continue?'))) return;
+    setPhase('paused');
+    await listener.current?.stop();
+    if (alive.current) close();
+  };
+
+  if (phase === 'idle') {
+    return (
+      <Box>
+        <Button fullWidth variant="outlined" disabled={disabled || !supported} onClick={listen} startIcon={<MicIcon />} sx={{ py: 1.25, fontWeight: 800, textTransform: 'none' }}>
+          {t('املي التقرير كله بصوتك', 'Dictate the whole report')}
+        </Button>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+          {supported
+            ? t('قول الشكوى والعلامات الحيوية والكشف والتشخيص والعلاج والتحاليل وميعاد الإعادة. عربي وإنجليزي عادي.', 'Say the complaint, vitals, exam, diagnosis, treatment, tests and follow-up. Arabic and English both work.')
+            : t('الإملاء الصوتي محتاج Chrome أو Edge.', 'Dictation needs Chrome or Edge.')}
         </Typography>
-      ) : null}
+      </Box>
+    );
+  }
+
+  const listening = phase === 'listening';
+  return (
+    <Box sx={{ border: 1, borderColor: listening ? 'error.main' : 'divider', borderRadius: '12px', p: 1.5 }}>
+      <Typography fontWeight={800} color={listening ? 'error.main' : 'text.primary'} role="status">
+        {listening ? t('بنسمعك. خد وقتك، السكوت مش بيقفل التسجيل.', 'Listening. Take your time, silence does not stop it.')
+          : phase === 'writing' ? t('شافي AI بيرتّب كلامك في التقرير…', 'Shafy AI is putting your words into the report…')
+            : t('الإملاء واقف. صلّح أي كلمة قبل ما يتكتب.', 'Paused. Correct any word before it is written.')}
+      </Typography>
+      {phase === 'paused' ? (
+        <TextField
+          fullWidth multiline minRows={3} maxRows={10} value={words} onChange={(e) => keep(e.target.value)} sx={{ mt: 1 }}
+          inputProps={{ dir: 'auto', 'aria-label': t('الكلام اللي اتسمع', 'What was heard') }}
+        />
+      ) : (
+        <Box ref={live} dir="auto" sx={{ mt: 1, maxHeight: 200, overflowY: 'auto', lineHeight: 1.8 }}>
+          {words} <Box component="span" sx={{ color: 'text.secondary' }}>{interim}</Box>
+        </Box>
+      )}
+      {problem ? <Alert severity="warning" sx={{ mt: 1 }}>{problem}</Alert> : null}
+      <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1.5 }}>
+        <Button variant="contained" onClick={write} disabled={phase === 'writing' || (!words.trim() && !interim)} startIcon={phase === 'writing' ? <CircularProgress size={16} color="inherit" /> : null} sx={{ fontWeight: 800 }}>
+          {t('خلّصت، اكتب التقرير', 'Done, write the report')}
+        </Button>
+        {listening
+          ? <Button variant="outlined" startIcon={<PauseIcon />} onClick={() => listener.current?.stop()}>{t('وقفة', 'Pause')}</Button>
+          : <Button variant="outlined" startIcon={<MicIcon />} onClick={listen} disabled={phase === 'writing' || disabled || !supported}>{t('كمّل', 'Resume')}</Button>}
+        <Button color="error" onClick={cancel} disabled={phase === 'writing'}>{t('إلغاء', 'Cancel')}</Button>
+      </Stack>
     </Box>
   );
 }

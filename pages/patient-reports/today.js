@@ -9,10 +9,8 @@ import {
   Paper,
   Skeleton,
   CircularProgress,
-  Snackbar,
   Fab,
 } from '@mui/material';
-import MuiAlert from '@mui/material/Alert';
 import AddIcon from '@mui/icons-material/Add';
 
 import AppLayout from '@/components/AppLayout';
@@ -22,7 +20,6 @@ import { collection, getDocs, query, where } from 'firebase/firestore';
 
 import ReportsHeader from '@/components/reports/ReportsHeader';
 import ReportList from '@/components/reports/ReportList';
-import AddReportDialog from '@/components/reports/AddReportDialog';
 
 // Helpers
 function dayBounds(d = new Date()) {
@@ -64,8 +61,6 @@ export default function TodayPatientReports() {
   const [clinicReports, setClinicReports] = React.useState([]);
   const [otherReports, setOtherReports] = React.useState([]);
 
-  const [dialogOpen, setDialogOpen] = React.useState(false);
-  const [snack, setSnack] = React.useState({ open: false, msg: '', severity: 'success' });
 
   React.useEffect(() => setMounted(true), []);
 
@@ -121,19 +116,6 @@ export default function TodayPatientReports() {
 
   const totalCount = clinicReports.length + otherReports.length;
 
-  const onSaved = (newItem) => {
-    if (!newItem) return;
-    const type = (newItem.type || newItem.reportType || '').toLowerCase();
-    if (type === 'clinic') {
-      setClinicReports((prev) => [newItem, ...prev]);
-      setTab(0);
-    } else {
-      setOtherReports((prev) => [newItem, ...prev]);
-      setTab(1);
-    }
-    setSnack({ open: true, msg: isArabic ? 'تم إضافة التقرير' : 'Report added', severity: 'success' });
-  };
-
   return (
     <AppLayout>
       <Box dir={isArabic ? 'rtl' : 'ltr'} sx={{ textAlign: isArabic ? 'right' : 'left' }}>
@@ -183,7 +165,7 @@ export default function TodayPatientReports() {
         <Fab
           color="primary"
           aria-label="add"
-          onClick={() => setDialogOpen(true)}
+          onClick={() => router.push(withLang('/visit/new'))}
           sx={{
             position: 'fixed',
             bottom: 24,
@@ -195,22 +177,6 @@ export default function TodayPatientReports() {
           <AddIcon />
         </Fab>
 
-        <AddReportDialog open={dialogOpen} onClose={() => setDialogOpen(false)} isArabic={isArabic} onSaved={onSaved} />
-
-        <Snackbar
-          open={snack.open}
-          autoHideDuration={3500}
-          onClose={() => setSnack((s) => ({ ...s, open: false }))}
-          anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        >
-          <MuiAlert
-            severity={snack.severity}
-            onClose={() => setSnack((s) => ({ ...s, open: false }))}
-            variant="filled"
-          >
-            {snack.msg}
-          </MuiAlert>
-        </Snackbar>
       </Box>
     </AppLayout>
   );

@@ -35,7 +35,7 @@ const DETAIL_SECTIONS = [
  * The patient's dental file on any page that is not the chart itself: a compact odontogram,
  * the recorded findings, the treatment plan with its money, and — when `editable` — one-tap
  * findings plus quick plan items so the dentist can add or change the case from the appointment.
- * `onInsert` turns the file into report text for the clinical report / prescription page.
+ * `onInsert` turns the file into report text for the visit report.
  */
 export default function DentalCasePanel({
   patientId, patientName = '', doctorUid, isArabic = true,
@@ -169,16 +169,6 @@ export default function DentalCasePanel({
             <Button size="small" component={Link} href={chartHref}>{t('افتح المخطط', 'Open chart')}</Button>
           )}
           <Button size="small" variant="outlined" component={Link} href={presentationHref}>{t('اعرض الخطة', 'Present plan')}</Button>
-          {editable && appointmentId && (
-            <Button
-              size="small"
-              variant="contained"
-              component={Link}
-              href={{ pathname: '/prescription/new', query: { patientId, appointmentId, lang, ...(tooth ? { tooth } : {}) } }}
-            >
-              {t('تقرير وروشتة', 'Report & prescription')}
-            </Button>
-          )}
         </Stack>
 
         {appointment?.procedure && (

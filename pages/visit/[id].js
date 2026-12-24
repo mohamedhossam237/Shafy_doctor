@@ -4,13 +4,12 @@
 
 import * as React from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
-  Alert, Box, Button, Chip, CircularProgress, Container, Dialog, DialogActions, DialogContent, DialogTitle,
-  FormControlLabel, IconButton, Paper, Snackbar, Stack, Switch, TextField, Typography,
+  Alert, Box, Button, Chip, CircularProgress, Container, Dialog, DialogActions, DialogContent, DialogTitle, Drawer,
+  FormControlLabel, IconButton, Paper, Snackbar, Stack, Switch, TextField, Typography, useMediaQuery,
 } from '@mui/material';
-import WarningAmberIcon from '@mui/icons-material/WarningAmber';
-import HistoryIcon from '@mui/icons-material/History';
 import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
 import DescriptionIcon from '@mui/icons-material/Description';
 import MedicationIcon from '@mui/icons-material/Medication';
@@ -18,16 +17,13 @@ import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EventRepeatIcon from '@mui/icons-material/EventRepeat';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
-import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CloseIcon from '@mui/icons-material/Close';
 import CalculateRoundedIcon from '@mui/icons-material/CalculateRounded';
 import SecurityRoundedIcon from '@mui/icons-material/SecurityRounded';
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
-import ScienceRoundedIcon from '@mui/icons-material/ScienceRounded';
 import {
   doc, onSnapshot, getDoc, getDocs, collection, query, where, limit, serverTimestamp,
 } from 'firebase/firestore';
@@ -41,8 +37,13 @@ import {
   format12h, nameWithRelation, toYMD,
 } from '@/lib/clinic/queue';
 import { findFreeSlots, bookFollowUp, pickClinic, dayLabel } from '@/lib/clinic/booking';
-import { structureDictation, summarizePatient } from '@/lib/clinic/server';
-import AttachmentsGallery from '@/components/clinic/AttachmentsGallery';
+import { requestVisitDraft, structureDictation, summarizePatient } from '@/lib/clinic/server';
+import { createVisitDraft } from '@/lib/visit/draft';
+import { addMeds, applyTemplate, listTests } from '@/lib/visit/templates';
+import { pastVisits } from '@/lib/visit/history';
+import PatientFilePanel from '@/components/visit/PatientFilePanel';
+import MyTemplates from '@/components/visit/MyTemplates';
+import FinishReview from '@/components/visit/FinishReview';
 import DictationButton from '@/components/clinic/DictationButton';
 import { clearDraft } from '@/lib/session/draft';
 import { mergeSessions } from '@/lib/session/report';
@@ -60,7 +61,6 @@ import { checkMedicationSafetyWeb } from '@/lib/proactiveAI';
 // Panels/dialogs open on demand — keep their JS out of the first visit load.
 const SessionRecorder = dynamic(() => import('@/components/clinic/SessionRecorder'), { ssr: false });
 const SavedSession = dynamic(() => import('@/components/clinic/SessionReportView').then((m) => m.SavedSession), { ssr: false });
-const LabTrendAnalyzer = dynamic(() => import('@/components/ai/LabTrendAnalyzer'), { ssr: false });
 const DentalCasePanel = dynamic(() => import('@/components/dental/DentalCasePanel'), { ssr: false });
 const DentalVisitPanel = dynamic(() => import('@/components/dental/DentalVisitPanel'), { ssr: false });
 const DentalCalculatorsDialog = dynamic(() => import('@/components/dental/DentalCalculatorsDialog'), { ssr: false });
@@ -81,18 +81,25 @@ const REBOOK = [
   { days: 3, ar: '3 أيام', en: '3 days' }, { days: 7, ar: 'أسبوع', en: '1 week' },
   { days: 14, ar: 'أسبوعين', en: '2 weeks' }, { days: 30, ar: 'شهر', en: '1 month' },
 ];
-const FOLLOWUP_LABEL = {
-  better: { ar: 'اتحسّن ✓', en: 'Better ✓', color: '#059669' },
-  unwell: { ar: 'لسه تعبان', en: 'Still unwell', color: '#dc2626' },
-  rebooked: { ar: 'حجز إعادة', en: 'Rebooked', color: '#2563eb' },
-  sent: { ar: 'اتبعتله سؤال المتابعة', en: 'Follow-up question sent', color: '#64748b' },
-};
-
 const toWaDigits = (raw) => {
   let d = String(raw || '').replace(/\D/g, '').replace(/^0+/, '');
   if (!d) return '';
   if (!d.startsWith('20')) d = `20${d}`;
   return d;
+};
+
+/** The plan plus today's recorded procedures, without repeating the ones a reopened report already lists. */
+const withProcedures = (plan, performed) => {
+  const listed = new Set(String(plan || '').split(/[\n،]/).map((x) => x.trim()));
+  const added = performed.map((row) => [row.procedure, row.tooth].filter(Boolean).join(' · ')).filter((x) => x && !listed.has(x));
+  return [plan, added.join('، ')].filter(Boolean).join('\n');
+};
+
+/** The report already saved for this visit from the visit screen, here or on the phone. */
+const loadVisitReport = async (appointmentId, uid) => {
+  const snap = await getDocs(query(collection(db, 'reports'), where('appointmentId', '==', appointmentId), where('doctorUID', '==', uid)));
+  return snap.docs.map((d) => ({ ...d.data(), id: d.id })).filter((x) => x.source === 'visit_screen')
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))[0] || null;
 };
 
 const prescriptionText = (r, isAr) => {
@@ -105,10 +112,21 @@ const prescriptionText = (r, isAr) => {
   return lines.join('\n');
 };
 
+const DRAFT_NOTE = {
+  saved: { ar: 'المسودة محفوظة', en: 'Draft saved' },
+  restored: { ar: 'رجّعنا اللي كنت كاتبه', en: 'Your unsaved work is back' },
+  device: { ar: 'المسودة محفوظة على الجهاز ده', en: 'Draft kept on this device' },
+  failed: { ar: 'المسودة مش محفوظة. احفظ التقرير قبل ما تخرج', en: 'Draft not saved. Save the report before leaving' },
+};
+function DraftNote({ status, t }) {
+  const note = DRAFT_NOTE[status];
+  return note ? <Typography role="status" variant="body2" fontWeight={700}>{t(note.ar, note.en)}</Typography> : null;
+}
+
 function Card({ icon, title, children, sx, hidden = false, id }) {
   if (hidden) return null;
   return (
-    <Paper id={id} elevation={0} sx={{ p: 2.5, borderRadius: 4, border: '1px solid', borderColor: 'divider', ...sx }}>
+    <Paper id={id} elevation={0} sx={{ p: { xs: 2, md: 2.5 }, borderRadius: '16px', border: '1px solid', borderColor: 'divider', ...sx }}>
       {title ? (
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
           {icon}
@@ -120,9 +138,16 @@ function Card({ icon, title, children, sx, hidden = false, id }) {
   );
 }
 
+const FIELD_NAMES = {
+  complaint: ['الشكوى', 'Complaint'], findings: ['الكشف', 'Examination'], diagnosis: ['التشخيص', 'Diagnosis'], plan: ['الخطة', 'Plan'],
+};
+
 export default function VisitPage() {
   const router = useRouter();
-  const appointmentId = router.query.id;
+  // /visit/report?patientId=… is the same page for a patient who has no appointment today.
+  const reportOnly = router.query.id === 'report';
+  const reportPatientId = reportOnly && router.query.patientId ? String(router.query.patientId) : null;
+  const appointmentId = reportOnly ? (reportPatientId ? `report_${reportPatientId}` : undefined) : router.query.id;
   const { user } = useAuth();
   const uid = user?.uid;
 
@@ -134,9 +159,18 @@ export default function VisitPage() {
   const t = (ar, en) => (isArabic ? ar : en);
   const withLang = (p) => `${p}${p.includes('?') ? '&' : '?'}lang=${isArabic ? 'ar' : 'en'}`;
 
-  const [appt, setAppt] = React.useState(null);
+  const [booking, setBooking] = React.useState(null);
   const [notFound, setNotFound] = React.useState(false);
   const [patient, setPatient] = React.useState(null);
+  const appt = React.useMemo(() => {
+    if (!reportOnly) return booking;
+    if (!reportPatientId || !uid) return null;
+    const known = patient?.id === reportPatientId ? patient : {};
+    return {
+      id: `report_${reportPatientId}`, doctorId: uid, patientId: reportPatientId,
+      patientName: known.name || known.name_ar || known.name_en || '', patientPhone: known.phone || known.mobile || '',
+    };
+  }, [reportOnly, reportPatientId, uid, booking, patient]);
   const [doctor, setDoctor] = React.useState(null);
   const [history, setHistory] = React.useState([]);
   const ownsAppt = !!uid && appt?.id === appointmentId && [appt?.doctorId, appt?.doctorUID, appt?.doctorUid].includes(uid);
@@ -152,11 +186,15 @@ export default function VisitPage() {
 
   const [vitals, setVitals] = React.useState({ bp: '', hr: '', temp: '', spo2: '', weight: '' });
   const vitalsLoaded = React.useRef(false);
+  const reportVitals = React.useRef({}); // what the saved report says wins over the patient file
 
   const [noteTemplate, setNoteTemplate] = React.useState(null);
   const [form, setForm] = React.useState({ complaint: '', findings: '', diagnosis: '', plan: '' });
   const [step, setStep] = React.useState(0);
-  const [advancedOpen, setAdvancedOpen] = React.useState(false);
+  const [requestsOpen, setRequestsOpen] = React.useState(false);
+  const wide = useMediaQuery('(min-width: 1200px)', { noSsr: true });
+  const [fileOpen, setFileOpen] = React.useState(null); // null: beside the report when there is room
+  const showFile = fileOpen ?? wide;
   const visitSteps = dentist
     ? [
         { key: 'report', label: t('التقرير', 'Report') },
@@ -166,7 +204,7 @@ export default function VisitPage() {
       ]
     : [
         { key: 'report', label: t('التقرير', 'Report') },
-        ...(spec ? [{ key: 'specialty', label: t(spec.panelAr, spec.panelEn) }] : []),
+        ...(spec && !reportOnly ? [{ key: 'specialty', label: t(spec.panelAr, spec.panelEn) }] : []),
         { key: 'vitals', label: t('العلامات', 'Vitals') },
         { key: 'follow', label: t('المتابعة', 'Follow-up') },
       ];
@@ -174,7 +212,8 @@ export default function VisitPage() {
   const [meds, setMeds] = React.useState([{ ...EMPTY_MED }]);
   const [tests, setTests] = React.useState('');
   const [transcript, setTranscript] = React.useState('');
-  const [structuring, setStructuring] = React.useState(false);
+  const [toCheck, setToCheck] = React.useState([]); // what the last dictation may have got wrong
+  const [dictationOpen, setDictationOpen] = React.useState(false);
   const [sessionRecord, setSessionRecord] = React.useState(null); // reviewed session waiting to be saved with the report
   const [sessionOpen, setSessionOpen] = React.useState(false);
   const [dictating, setDictating] = React.useState(false);
@@ -182,6 +221,8 @@ export default function VisitPage() {
   const [savedReportId, setSavedReportId] = React.useState(null);
   const [dirty, setDirty] = React.useState(false);
   const [rxUrl, setRxUrl] = React.useState(null);
+  const [draftStatus, setDraftStatus] = React.useState('');
+  const draftRef = React.useRef(null);
 
   const [rebookDays, setRebookDays] = React.useState(null);
   const [slots, setSlots] = React.useState(null);
@@ -190,7 +231,9 @@ export default function VisitPage() {
   const [slotToBook, setSlotToBook] = React.useState(null);
 
   const [finishing, setFinishing] = React.useState(false);
-  const [confirmFinish, setConfirmFinish] = React.useState(null); // null | { callNext }
+  const [review, setReview] = React.useState(false);
+  const [pickedSlot, setPickedSlot] = React.useState(null); // booked when the visit is finished
+  const [noFollowUp, setNoFollowUp] = React.useState(false);
   const [waitingNext, setWaitingNext] = React.useState(false);
   const [today, setToday] = React.useState([]);
   const [summary, setSummary] = React.useState({ loading: false, text: '', error: '' });
@@ -199,32 +242,118 @@ export default function VisitPage() {
   // Proactive AI: Calculators, Egyptian Drug Alternatives, Safety Check, Lab Trend
   const [calcOpen, setCalcOpen] = React.useState(false);
   const [clinicalScores, setClinicalScores] = React.useState([]);
-  const [latestCreatinine, setLatestCreatinine] = React.useState(null);
+  const [labs, setLabs] = React.useState([]);
+  const latestCreatinine = React.useMemo(() => findLatestCreatinine(labs), [labs]);
   const [altDialog, setAltDialog] = React.useState({ open: false, index: -1, drugName: '', matched: null });
   const [checkingSafety, setCheckingSafety] = React.useState(false);
   const [safetyReport, setSafetyReport] = React.useState(null);
-  const [showLabTrend, setShowLabTrend] = React.useState(false);
 
-  const notify = (text, severity = 'error') => setToast({ text, severity });
+  const notify = (text, severity = 'error', undo = null) => setToast({ text, severity, undo });
 
   // ── Load ──────────────────────────────────────────────
   React.useEffect(() => {
     if (!appointmentId) return undefined;
     // A new patient: reset the per-visit state.
     vitalsLoaded.current = false;
+    reportVitals.current = {};
     setNoteTemplate(null);
     setForm({ complaint: '', findings: '', diagnosis: '', plan: '' });
     setMeds([{ ...EMPTY_MED }]);
-    setSessionRecord(null); setSessionOpen(false);
-    setTests(''); setTranscript(''); setSavedReportId(null); setDirty(false); setRxUrl(null);
+    setSessionRecord(null); setSessionOpen(false); setBooking(null);
+    setTests(''); setTranscript(''); setToCheck([]); setSavedReportId(null); setDirty(false); setRxUrl(null);
     setRebookDays(null); setSlots(null); setBooked(null); setWaitingNext(false);
+    setReview(false); setPickedSlot(null); setNoFollowUp(false); setSendRx(true); setRequestsOpen(false); setToast(null);
+    setPatient(null); setHistory([]); setReports([]);
     setSummary({ loading: false, text: '', error: '' });
-    setClinicalScores([]); setSafetyReport(null); setShowLabTrend(false);
+    setClinicalScores([]); setSafetyReport(null);
+    if (reportOnly) return undefined;
     return onSnapshot(doc(db, 'appointments', String(appointmentId)), (snap) => {
-      if (snap.exists()) setAppt({ id: snap.id, ...snap.data() });
+      if (snap.exists()) setBooking({ id: snap.id, ...snap.data() });
       else setNotFound(true);
     });
-  }, [appointmentId]);
+  }, [appointmentId, reportOnly]);
+
+  React.useEffect(() => {
+    if (reportOnly && router.isReady && !reportPatientId) router.replace(withLang('/visit/new'));
+  }, [reportOnly, router.isReady, reportPatientId]);
+
+  // ── Unsaved work ──────────────────────────────────────
+  const draftData = React.useMemo(
+    () => ({ form, meds, vitals, tests, transcript, clinicalScores }),
+    [form, meds, vitals, tests, transcript, clinicalScores]
+  );
+  const serialized = React.useMemo(() => JSON.stringify(draftData), [draftData]);
+  const latest = React.useRef('');
+  latest.current = serialized;
+  const applied = React.useRef(''); // what a restored draft put on screen: not a new change
+
+  const showDraft = (d) => {
+    const next = {
+      form: { complaint: '', findings: '', diagnosis: '', plan: '', ...d.form },
+      meds: d.meds?.length ? d.meds.map((m) => ({ ...EMPTY_MED, ...m })) : [{ ...EMPTY_MED }],
+      vitals: { bp: '', hr: '', temp: '', spo2: '', weight: '', ...d.vitals },
+      tests: d.tests || '', transcript: d.transcript || '', clinicalScores: d.clinicalScores || [],
+    };
+    if (d.vitals) { vitalsLoaded.current = true; setVitals(next.vitals); applied.current = JSON.stringify(next); }
+    setForm(next.form); setMeds(next.meds); setTests(next.tests);
+    setTranscript(next.transcript); setClinicalScores(next.clinicalScores);
+    setDirty(true);
+  };
+
+  React.useEffect(() => {
+    if (!appointmentId || !uid) return undefined;
+    let active = true;
+    setDraftStatus('');
+    const draft = createVisitDraft({
+      request: reportOnly ? null : requestVisitDraft, storage: localStorage, uid, visitId: String(appointmentId),
+      onStatus: (status) => { if (active) setDraftStatus(status); },
+    });
+    draftRef.current = draft;
+    const local = draft.peek();
+    if (local) showDraft(local);
+    Promise.all([
+      reportOnly ? null : loadVisitReport(String(appointmentId), uid).catch(() => null),
+      draft.load(),
+    ]).then(([report, saved]) => {
+      if (!active) return;
+      if (report) {
+        setSavedReportId(report.id);
+        if (report.sessionRecord) setSessionRecord((x) => x || report.sessionRecord);
+      }
+      if (saved) showDraft(saved);
+      else if (report && !local) {
+        reportVitals.current = Object.fromEntries(Object.entries({ bp: report.vitalsBP, hr: report.vitalsHR, temp: report.vitalsTemp, spo2: report.vitalsSpO2 })
+          .filter(([, value]) => value).map(([key, value]) => [key, String(value)]));
+        setVitals((x) => ({ ...x, ...reportVitals.current }));
+        // Anything typed while this was loading stays.
+        setForm((x) => ({
+          complaint: x.complaint || report.chiefComplaint || '', findings: x.findings || report.findings || '',
+          diagnosis: x.diagnosis || report.diagnosis || '', plan: x.plan || report.procedures || '',
+        }));
+        if (report.medicationsList?.length) setMeds((x) => (x.some((m) => m.name.trim()) ? x : report.medicationsList.map((m) => ({ ...EMPTY_MED, ...m }))));
+        setTests((x) => x || (report.testsList || []).map((y) => y.name).filter(Boolean).join('، '));
+        setTranscript((x) => x || report.dictation || '');
+        setClinicalScores((x) => (x.length ? x : report.clinicalScores || []));
+      }
+    });
+    const onHide = () => { if (document.visibilityState === 'hidden') draft.flush(); };
+    const onUnload = (e) => { if (draft.atRisk()) { e.preventDefault(); e.returnValue = ''; } };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('beforeunload', onUnload);
+      draft.flush();
+      if (draftRef.current === draft) draftRef.current = null;
+    };
+  }, [appointmentId, uid, reportOnly]);
+
+  React.useEffect(() => {
+    if (!dirty || applied.current === serialized) return;
+    applied.current = '';
+    draftRef.current?.change(draftData);
+  }, [dirty, serialized, draftData]);
 
   React.useEffect(() => {
     if (!uid) return;
@@ -237,10 +366,11 @@ export default function VisitPage() {
   const procedureSummary = performed.map(row => [row.procedure, row.tooth].filter(Boolean).join(' · ')).join('، ');
 
   React.useEffect(() => {
-    if (!patientId || !uid) { setLatestCreatinine(null); return; }
-    fetchPatientLabHistory({ patientId, doctorUid: uid })
-      .then((hist) => setLatestCreatinine(findLatestCreatinine(hist)))
-      .catch(() => {});
+    setLabs([]);
+    if (!patientId || !uid) return undefined;
+    let active = true;
+    fetchPatientLabHistory({ patientId, doctorUid: uid }).then((x) => { if (active) setLabs(x); }).catch(() => {});
+    return () => { active = false; };
   }, [patientId, uid]);
 
   const applyEgyptianDrug = (index, drug) => {
@@ -299,6 +429,7 @@ export default function VisitPage() {
 
   React.useEffect(() => {
     if (!patientId) return undefined;
+    let active = true; // a slow reply about the previous patient must not land in this file
     const unsub = onSnapshot(doc(db, 'patients', patientId), (s) => {
       if (!s.exists()) return;
       const p = { id: s.id, ...s.data() };
@@ -311,21 +442,22 @@ export default function VisitPage() {
           temp: p.temperature ? String(p.temperature) : '',
           spo2: p.oxygenSaturation ? String(p.oxygenSaturation) : '',
           weight: p.weight ? String(p.weight) : '',
+          ...reportVitals.current,
         });
       }
     }, () => {});
-    getDocs(query(collection(db, 'appointments'), where('patientId', '==', patientId), limit(15)))
-      .then((s) => setHistory(s.docs.map((d) => ({ id: d.id, ...d.data() }))
+    getDocs(query(collection(db, 'appointments'), where('patientId', '==', patientId), limit(60)))
+      .then((s) => active && setHistory(s.docs.map((d) => ({ id: d.id, ...d.data() }))
         .filter((a) => a.id !== appointmentId)
         .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))))
       .catch((e) => console.warn('[Visit] history', e?.message));
     if (uid) {
-      getDocs(query(collection(db, 'reports'), where('doctorUID', '==', uid), where('patientID', '==', patientId), limit(15)))
-        .then((s) => setReports(s.docs.map((d) => ({ id: d.id, ...d.data() }))
+      getDocs(query(collection(db, 'reports'), where('doctorUID', '==', uid), where('patientID', '==', patientId), limit(60)))
+        .then((s) => active && setReports(s.docs.map((d) => ({ id: d.id, ...d.data() }))
           .sort((a, b) => String(b.dateStr || b.date || '').localeCompare(String(a.dateStr || a.date || '')))))
         .catch((e) => console.warn('[Visit] reports', e?.message));
     }
-    return unsub;
+    return () => { active = false; unsub(); };
   }, [patientId, appointmentId, uid]);
 
   React.useEffect(() => {
@@ -346,8 +478,12 @@ export default function VisitPage() {
 
   // ── Derived ───────────────────────────────────────────
   const todayYMD = toYMD();
-  const lastVisit = history.find((a) => String(a.date || '') <= todayYMD && a.status !== 'cancelled' && a.status !== 'no_show');
-  const lastReport = reports[0];
+  const visits = React.useMemo(
+    () => pastVisits({ appointments: history, reports, today: todayYMD, currentId: appointmentId, currentReportId: savedReportId }),
+    [history, reports, todayYMD, appointmentId, savedReportId]
+  );
+  // Adding to a finished or past visit must not move today's queue.
+  const saveOnly = reportOnly || appt?.queueStatus === 'done' || appt?.status === 'completed' || (!!appt?.date && String(appt.date) < todayYMD);
   const alerts = React.useMemo(() => {
     if (!patient) return [];
     const out = [];
@@ -378,7 +514,22 @@ export default function VisitPage() {
   const setF = (k, v) => { setForm((f) => ({ ...f, [k]: v })); setDirty(true); };
   const setMed = (i, k, v) => { setMeds((m) => m.map((x, j) => (j === i ? { ...x, [k]: v } : x))); setDirty(true); };
 
+  /** Adds a saved diagnosis or treatment to the report, keeping what is written, with a way back. */
+  const addToReport = (template, message) => {
+    const before = { form, meds, tests };
+    const next = applyTemplate(before, template);
+    if (!next.meds.length) next.meds = [{ ...EMPTY_MED }];
+    const written = (x) => JSON.stringify([x.form, addMeds([], x.meds), x.tests]);
+    setStep(0);
+    if (written(next) === written(before)) { notify(t('كله مكتوب في التقرير بالفعل', 'It is already in the report'), 'info'); return; }
+    const show = (x) => { setForm(x.form); setMeds(x.meds); setTests(x.tests); setDirty(true); };
+    show(next);
+    notify(message, 'success', () => show(before));
+  };
+
   const loadSlots = async (days) => {
+    setPickedSlot(null);
+    setNoFollowUp(false);
     setRebookDays(days);
     setSlots(null);
     setSlotsLoading(true);
@@ -392,51 +543,55 @@ export default function VisitPage() {
     }
   };
 
-  const onDictated = async (text) => {
-    setTranscript((x) => (x ? `${x} ${text}` : text));
-    setStructuring(true);
-    const res = await structureDictation({ transcript: text, patientName: appt?.patientName, patientContext: patientContext(), vitals });
-    setStructuring(false);
-    if (!res.success || !res.data) {
-      notify(t('ماقدرناش نحوّل الكلام لتقرير. النص محفوظ تحت وتقدر تكتبه بنفسك.', 'Could not turn the dictation into a report. The text is kept below.'));
-      return;
-    }
+  const onDictated = async (words) => {
+    const res = await structureDictation({ transcript: words });
+    if (!res.success || !res.data) return false;
     const d = res.data;
+    const before = JSON.parse(latest.current); // with anything typed while this was being written
     // Dictation adds to what is already there instead of wiping it.
     const merge = (a, b) => (a && b ? `${a}\n${b}` : a || b || '');
+    setTranscript((x) => (x ? `${x} ${words}` : words));
     setForm((f) => ({
       complaint: merge(f.complaint, d.complaint),
       findings: merge(f.findings, d.findings),
       diagnosis: merge(f.diagnosis, d.diagnosis),
       plan: merge(f.plan, d.plan),
     }));
-    if (Array.isArray(d.medications) && d.medications.length) {
-      setMeds((m) => [...m.filter((x) => x.name.trim()), ...d.medications.map((x) => ({ ...EMPTY_MED, ...x, name: x?.name || '' }))]);
-    }
-    if (Array.isArray(d.tests) && d.tests.length) {
-      setTests((x) => [x, ...d.tests.map((y) => (typeof y === 'string' ? y : y?.name)).filter(Boolean)].filter(Boolean).join('، '));
-    }
-    if (d.followUpDays && !booked) loadSlots(Number(d.followUpDays));
+    setVitals((x) => ({ ...x, ...d.vitals }));
+    if (d.medications.length) setMeds((m) => [...m.filter((x) => x.name.trim()), ...d.medications.map((x) => ({ ...EMPTY_MED, ...x }))]);
+    if (d.tests.length) setTests((x) => [...new Set([...listTests(x), ...d.tests])].join('، '));
+    if (d.followUpDays && !booked) loadSlots(d.followUpDays);
+    setToCheck(d.check);
     setDirty(true);
+    notify(t('كلامك اتكتب في التقرير. راجعه قبل ما تحفظ.', 'Your words are in the report. Review it before saving.'), 'success', () => {
+      setForm(before.form); setMeds(before.meds); setTests(before.tests); setVitals(before.vitals);
+      setTranscript(before.transcript); setToCheck([]);
+    });
+    return true;
   };
 
   const book = async (slot) => {
     setSlotToBook(null);
     try {
-      await bookFollowUp({ doctorUid: uid, doctor, clinic: pickClinic(doctor, appt?.clinicId), orig: appt, slot });
+      await bookFollowUp({ doctorUid: uid, doctor, clinic: pickClinic(doctor, appt?.clinicId), orig: reportOnly ? { ...appt, id: null } : appt, slot });
       setBooked(slot);
+      setPickedSlot(null);
+      return true;
     } catch (e) {
       if (e?.message === 'slot_taken') {
         notify(t('حد حجز الميعاد ده دلوقتي، اختار غيره.', 'Someone just took that slot, pick another one.'));
         loadSlots(rebookDays);
       } else notify(t('ماقدرناش نحجز الإعادة.', 'Could not book the follow-up.'));
+      return false;
     }
   };
 
-  /** Saves vitals + report. Returns the saved report data (or true), false if something failed. */
-  const saveAll = async () => {
+  /** Saves vitals + report, then opens WhatsApp with the prescription when asked. False if something failed. */
+  const saveAll = async ({ send = false } = {}) => {
+    const saving = serialized;
     try {
-      if (patientId) {
+      // An old visit's numbers are not the patient's current ones.
+      if (patientId && (reportOnly || !(String(appt?.date || todayYMD) < todayYMD))) {
         const p = patient || {};
         const changed = {};
         if (vitals.bp !== String(p.bloodPressure || '')) changed.bloodPressure = vitals.bp;
@@ -450,37 +605,38 @@ export default function VisitPage() {
         const now = new Date();
         const reportData = {
           titleAr: 'تقرير كشف', titleEn: 'Visit Report', type: 'clinical',
-          chiefComplaint: form.complaint, findings: form.findings, diagnosis: form.diagnosis, procedures: [form.plan, procedureSummary].filter(Boolean).join('\n'),
+          chiefComplaint: form.complaint, findings: form.findings, diagnosis: form.diagnosis, procedures: withProcedures(form.plan, performed),
           vitalsBP: vitals.bp, vitalsHR: vitals.hr, vitalsTemp: vitals.temp, vitalsSpO2: vitals.spo2,
           patientID: patientId || '', patientId: patientId || '', patientName: appt?.patientName || '',
-          appointmentId,
+          appointmentId: reportOnly ? null : appointmentId,
           doctorUID: uid, doctorName: doctor?.name_ar || doctor?.name_en || 'Doctor',
           medicationsList: meds.filter((m) => m.name.trim()),
-          testsList: tests.split(/[،,\n]/).map((x) => x.trim()).filter(Boolean).map((name) => ({ name, notes: '' })),
+          testsList: listTests(tests).map((name) => ({ name, notes: '' })),
           clinicalScores: clinicalScores.length ? clinicalScores : null,
           dictation: transcript || null,
           ...(sessionRecord ? { sessionRecord } : {}),
-          createdAt: serverTimestamp(),
-          date: now.toISOString(),
-          dateStr: todayYMD,
+          // Editing keeps the report's own date.
+          ...(savedReportId ? { updatedAt: serverTimestamp() } : { createdAt: serverTimestamp(), date: now.toISOString(), dateStr: todayYMD }),
           source: 'visit_screen',
           ...(spec?.problemSystem && patientProblems.rows.length ? { specialtySnapshot: { key: spec.key, system: spec.problemSystem, ...problemsSnapshot(patientProblems.rows, appointmentId) } } : {}),
         };
-        const firstSave = !savedReportId;
         if (savedReportId) {
           await updateDoc(doc(db, 'reports', savedReportId), reportData);
         } else {
           const ref = await addDoc(collection(db, 'reports'), reportData);
           setSavedReportId(ref?.id || null);
         }
-        await updateDoc(doc(db, 'appointments', appt.id), {
-          doctorNote: [form.diagnosis, form.plan, procedureSummary].filter(Boolean).join('\n'),
-          updatedAt: serverTimestamp(),
-        });
-        setDirty(false);
+        if (!reportOnly) {
+          await updateDoc(doc(db, 'appointments', appt.id), {
+            doctorNote: [form.diagnosis, withProcedures(form.plan, performed)].filter(Boolean).join('\n'),
+            updatedAt: serverTimestamp(),
+          });
+        }
         if (sessionRecord && !sessionOpen) clearDraft(localStorage, uid, appt.id);
-        if (firstSave && sendRx && reportData.medicationsList.length) sendPrescription(reportData);
       }
+      if (send && meds.some((m) => m.name.trim())) sendPrescription();
+      // Anything typed while this was saving is still unsaved, so its draft stays.
+      if (latest.current === saving) { setDirty(false); draftRef.current?.clear(); }
       return true;
     } catch (e) {
       console.error('[Visit] save', e);
@@ -490,21 +646,26 @@ export default function VisitPage() {
   };
 
   // The web has no WhatsApp API key: open WhatsApp with the prescription ready to send.
-  const sendPrescription = (reportData) => {
-    const phone = toWaDigits(appt?.patientPhone || patient?.phone || patient?.mobile || '');
+  const phone = toWaDigits(appt?.patientPhone || patient?.phone || patient?.mobile || '');
+  const sendPrescription = () => {
     if (!phone) return;
-    const url = `https://wa.me/${phone}?text=${encodeURIComponent(prescriptionText(reportData, isArabic))}`;
+    const text = prescriptionText({
+      patientName: appt?.patientName || '', doctorName: doctor?.name_ar || doctor?.name_en || 'Doctor', diagnosis: form.diagnosis,
+      procedures: withProcedures(form.plan, performed), medicationsList: meds.filter((m) => m.name.trim()), testsList: listTests(tests).map((name) => ({ name })),
+    }, isArabic);
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+    setSendRx(false); // one send per visit unless the doctor asks again
     setRxUrl(url);
     // Browsers may block a window opened after the save; the button under the report stays as a fallback.
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const finish = async (callNext) => {
-    setConfirmFinish(null);
     setFinishing(true);
-    const ok = await saveAll();
-    if (!ok) { setFinishing(false); return; }
+    const ok = (!pickedSlot || booked || await book(pickedSlot)) && await saveAll({ send: sendRx });
+    if (!ok) { setFinishing(false); return; } // the review stays open with what went wrong
     try {
+      setReview(false);
       if (callNext) {
         await callNextPatient({ doctorUid: uid, currentUid: uid, inRoom: [appt] });
         setWaitingNext(true);
@@ -519,14 +680,37 @@ export default function VisitPage() {
     }
   };
 
-  const askFinish = (callNext) => {
-    if (sessionOpen) {
-      setStep(visitSteps.findIndex((s) => s.key === 'report'));
-      notify(t('فيه جلسة لسه ما اتضافتش للتقرير. أنهيها أو الغيها الأول.', 'A session has not been added to the report yet. Finish or discard it first.'), 'warning');
+  const saveReport = async () => {
+    if (sessionOpen || dictationOpen) { askFinish(); return; }
+    if (!hasReport && !savedReportId) {
+      notify(t('اكتب حاجة في التقرير الأول.', 'Write something in the report first.'), 'warning');
       return;
     }
-    if (!hasReport && !booked) setConfirmFinish({ callNext });
-    else finish(callNext);
+    setFinishing(true);
+    if (await saveAll({ send: sendRx && !savedReportId })) notify(t('التقرير اتحفظ في ملف المريض', 'The report is saved in the patient file'), 'success');
+    setFinishing(false);
+  };
+
+  const askFinish = () => {
+    if (sessionOpen || dictationOpen) {
+      setStep(visitSteps.findIndex((s) => s.key === 'report'));
+      notify(sessionOpen
+        ? t('فيه جلسة لسه ما اتضافتش للتقرير. أنهيها أو الغيها الأول.', 'A session has not been added to the report yet. Finish or discard it first.')
+        : t('فيه إملاء لسه ما اتكتبش في التقرير. دوس «خلّصت، اكتب التقرير» أو الغيه.', 'Your dictation is not in the report yet. Press Done or cancel it.'), 'warning');
+      return;
+    }
+    setReview(true);
+  };
+
+  const editFromReview = (target) => {
+    setReview(false);
+    setStep(0);
+    // Once the dialog has closed and given focus back.
+    setTimeout(() => {
+      const field = document.getElementById(target === 'meds' ? 'visit-first-med' : 'visit-diagnosis');
+      field?.scrollIntoView({ block: 'center' });
+      field?.focus({ preventScroll: true });
+    }, 300);
   };
 
   const runSummary = async () => {
@@ -577,6 +761,7 @@ export default function VisitPage() {
                 {t('دخّله أنا', "I'll take them in")}
               </Button>
             ) : null}
+            {rxUrl ? <Button component="a" href={rxUrl} target="_blank" rel="noopener noreferrer" variant="outlined">{t('افتح الروشتة على واتساب', 'Open the prescription in WhatsApp')}</Button> : null}
             <Button onClick={() => router.push(withLang('/'))}>{t('ارجع للرئيسية', 'Back to dashboard')}</Button>
           </Stack>
         </Container>
@@ -587,165 +772,99 @@ export default function VisitPage() {
   const typeInfo = getAppointmentTypeInfo(appt, isArabic);
   const inside = minutesSince(appt.enteredAt);
   const p = patient || {};
-  const fieldSx = { '& .MuiOutlinedInput-root': { borderRadius: 2.5, bgcolor: '#f8fafc' } };
+  const fieldSx = { '& .MuiOutlinedInput-root': { borderRadius: '10px' } };
+
+  const filePanel = patientId ? (
+    <PatientFilePanel
+      key={patientId}
+      patientId={patientId} doctorUid={uid} appointmentId={appt.id} visits={visits} labs={labs}
+      summary={summary} onSummarize={runSummary}
+      onRepeat={(visit) => {
+        if (!wide) setFileOpen(false);
+        addToReport({ meds: visit.meds }, t('علاج الزيارة اللي فاتت اتضاف. راجع الجرعات.', 'The previous treatment was added. Check the doses.'));
+      }}
+      onInsertLab={(line) => {
+        setForm((f) => ({ ...f, findings: f.findings ? `${f.findings}\n${line}` : line }));
+        setDirty(true);
+        notify(t('تمت إضافة ملخص التحليل للتقرير', 'Lab trend summary added to report'), 'success');
+      }}
+      patientContext={patientContext()} showLabTrend={!dentist} fileHref={withLang(`/patients/${patientId}`)}
+      isArabic={isArabic} onClose={() => setFileOpen(false)}
+    />
+  ) : null;
+  const facts = [
+    p.age ? `${p.age} ${t('سنة', 'yrs')}` : '',
+    p.gender ? (p.gender === 'male' ? t('ذكر', 'Male') : t('أنثى', 'Female')) : '',
+    p.bloodType ? `${t('فصيلة', 'Blood')} ${p.bloodType}` : '',
+    reportOnly ? t('تقرير من غير ميعاد', 'Report without an appointment') : dentalBookingLabel(appt, isArabic) || typeInfo.label,
+    isPaid(appt) ? t('مدفوع', 'Paid') : '',
+    saveOnly ? '' : inside != null ? t(`جوه من ${inside} د`, `In for ${inside} min`) : appt.queueStatus === 'in_room' ? t('دخل دلوقتي', 'Just went in') : t('لسه مادخلش', 'Not in yet'),
+  ].filter(Boolean);
 
   return (
     <AppLayout>
-      <Box dir={dir} sx={{ pb: 14 }}>
-        {/* Header */}
-        <Box sx={{ background: 'var(--dental-hero-gradient, linear-gradient(135deg, #1e3a8a, #2563eb))', color: '#fff', borderRadius: 5, p: { xs: 2.5, md: 3 }, mb: 2.5 }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
-            <IconButton onClick={() => router.back()} sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,0.15)' }}>
+      <Box dir={dir} sx={{ pb: 16, '& .MuiButton-startIcon': { marginInline: '0 6px' } }}>
+        <Card sx={{ mb: 2 }}>
+          <Stack direction="row" alignItems="center" gap={1.5}>
+            <IconButton onClick={() => router.back()} aria-label={t('رجوع', 'Back')} edge="start">
               <ArrowBackIcon sx={{ transform: isArabic ? 'scaleX(-1)' : 'none' }} />
             </IconButton>
-            <Typography fontWeight={800}>{t('شاشة الكشف', 'Visit screen')}</Typography>
-            <IconButton
-              disabled={!patientId}
-              onClick={() => patientId && router.push(withLang(`/patients/${patientId}`))}
-              sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,0.15)' }}
-              title={t('ملف المريض', 'Patient file')}
-            >
-              <FolderOpenIcon />
-            </IconButton>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography component="h1" fontWeight={800} noWrap sx={{ fontSize: { xs: 19, md: 22 }, lineHeight: 1.4 }}>{nameWithRelation(appt, isArabic)}</Typography>
+              <Typography variant="body2" color="text.secondary">{facts.join(isArabic ? '، ' : ', ')}</Typography>
+            </Box>
+            <Box sx={{ display: { xs: 'none', sm: 'block' }, color: draftStatus === 'failed' ? 'error.main' : 'text.secondary' }}><DraftNote status={draftStatus} t={t} /></Box>
+            {patientId && !(wide && showFile) ? (
+              <Button variant="outlined" startIcon={<FolderOpenIcon />} onClick={() => setFileOpen(true)} sx={{ fontWeight: 700, flexShrink: 0 }}>{t('ملف المريض', 'Patient file')}</Button>
+            ) : null}
           </Stack>
-          <Typography variant="h4" fontWeight={900} noWrap>{nameWithRelation(appt, isArabic)}</Typography>
-          <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1} sx={{ mt: 1 }}>
-            <Chip size="small" label={dentalBookingLabel(appt, isArabic) || typeInfo.label} sx={{ bgcolor: '#fff', color: 'var(--brand-900)', fontWeight: 900 }} />
-            {isPaid(appt) ? <Chip size="small" label={t('مدفوع', 'Paid')} sx={{ bgcolor: '#d1fae5', color: '#059669', fontWeight: 900 }} /> : null}
-            {p.age ? <Typography variant="body2" fontWeight={700}>{p.age} {t('سنة', 'yrs')}</Typography> : null}
-            {p.gender ? <Typography variant="body2" fontWeight={700}>{p.gender === 'male' ? t('ذكر', 'Male') : t('أنثى', 'Female')}</Typography> : null}
-            {p.bloodType ? <Typography variant="body2" fontWeight={700}>{t('فصيلة', 'Blood')} {p.bloodType}</Typography> : null}
-            <Stack direction="row" spacing={0.5} alignItems="center" sx={{ bgcolor: 'rgba(255,255,255,0.15)', borderRadius: 1.5, px: 1, py: 0.2 }}>
-              <AccessTimeIcon sx={{ fontSize: 15 }} />
-              <Typography variant="body2" fontWeight={700}>
-                {inside != null ? t(`جوه من ${inside} د`, `In for ${inside} min`) : appt.queueStatus === 'in_room' ? t('دخل دلوقتي', 'Just went in') : t('لسه مادخلش', 'Not in yet')}
-              </Typography>
+          {alerts.length ? (
+            <Stack direction="row" flexWrap="wrap" gap={0.75} sx={{ mt: 1.25 }}>
+              {alerts.map((a) => (
+                <Chip
+                  key={a.t} label={a.t} size="small" color={a.c === '#dc2626' ? 'error' : 'default'} variant={a.c === '#dc2626' ? 'filled' : 'outlined'}
+                  sx={{ fontWeight: 700, height: 'auto', maxWidth: '100%', '& .MuiChip-label': { whiteSpace: 'normal', py: 0.4 } }}
+                />
+              ))}
             </Stack>
-          </Stack>
-        </Box>
+          ) : null}
+          <Box sx={{ display: { xs: 'block', sm: 'none' }, mt: draftStatus ? 1 : 0, color: draftStatus === 'failed' ? 'error.main' : 'text.secondary' }}><DraftNote status={draftStatus} t={t} /></Box>
+        </Card>
 
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '5fr 7fr' }, gap: 2.5, alignItems: 'start' }}>
-          {/* Left: what the doctor needs to know */}
-          <Stack spacing={2.5}>
-            {appt.queueStatus !== 'in_room' && appt.queueStatus !== 'done' ? (
+        <Box sx={{ display: 'grid', gridTemplateColumns: wide && showFile ? 'minmax(0, 1fr) 380px' : 'minmax(0, 1fr)', gap: 2, alignItems: 'start' }}>
+          <Stack spacing={2} sx={{ minWidth: 0, ...(wide && !showFile ? { width: '100%', maxWidth: 960, mx: 'auto' } : {}) }}>
+            {!saveOnly && appt.queueStatus !== 'in_room' ? (
               <Alert
-                severity="warning" sx={{ borderRadius: 3, cursor: 'pointer', fontWeight: 800 }}
-                onClick={() => setQueueStatus(appt, 'in_room').catch(() => notify(t('تعذر تحديث الحالة', 'Could not update the status')))}
+                severity="warning" sx={{ borderRadius: '12px' }}
+                action={(
+                  <Button size="small" color="inherit" sx={{ fontWeight: 800 }} onClick={() => setQueueStatus(appt, 'in_room').catch(() => notify(t('تعذر تحديث الحالة', 'Could not update the status')))}>
+                    {t('ابدأ الكشف', 'Start the visit')}
+                  </Button>
+                )}
               >
-                {t('المريض لسه متعلّمش إنه دخل. دوس هنا عشان تبدأ الكشف.', 'The patient is not marked as in the room yet. Click here to start the visit.')}
+                {t('المريض لسه متعلّمش إنه دخل.', 'The patient is not marked as in the room yet.')}
               </Alert>
             ) : null}
-
-            {alerts.length > 0 && (
-              <Card icon={<WarningAmberIcon sx={{ color: '#dc2626' }} />} title={t('انتبه', 'Watch out')}>
-                {alerts.map((a) => <Typography key={a.t} fontWeight={800} sx={{ color: a.c, mt: 0.5 }}>• {a.t}</Typography>)}
-              </Card>
-            )}
-
             {appt.note ? (
-              <Card title={t('شكوى المريض عند الحجز', 'Complaint at booking')}>
-                <Typography fontWeight={600} sx={{ whiteSpace: 'pre-wrap' }}>{appt.note}</Typography>
-              </Card>
+              <Typography sx={{ whiteSpace: 'pre-wrap' }}><b>{t('الشكوى عند الحجز:', 'Complaint at booking:')}</b> {appt.note}</Typography>
             ) : null}
-
-            <Card icon={<HistoryIcon sx={{ color: '#2563eb' }} />} title={t('آخر زيارة', 'Last visit')}>
-              {lastVisit || lastReport ? (
-                <>
-                  {lastVisit ? (
-                    <Stack direction="row" justifyContent="space-between" alignItems="center">
-                      <Typography fontWeight={800} color="text.secondary">
-                        {lastVisit.date} • {getAppointmentTypeInfo(lastVisit, isArabic).label}
-                      </Typography>
-                      {FOLLOWUP_LABEL[lastVisit.followUpStatus] ? (
-                        <Typography variant="body2" fontWeight={900} sx={{ color: FOLLOWUP_LABEL[lastVisit.followUpStatus].color }}>
-                          {t('المتابعة:', 'Follow-up:')} {isArabic ? FOLLOWUP_LABEL[lastVisit.followUpStatus].ar : FOLLOWUP_LABEL[lastVisit.followUpStatus].en}
-                        </Typography>
-                      ) : null}
-                    </Stack>
-                  ) : null}
-                  {lastReport?.diagnosis ? <Typography sx={{ mt: 0.5 }}><b>{t('التشخيص:', 'Diagnosis:')}</b> {lastReport.diagnosis}</Typography> : null}
-                  {lastReport?.medicationsList?.length ? (
-                    <Typography sx={{ mt: 0.5 }}>
-                      <b>{t('العلاج:', 'Treatment:')}</b> {lastReport.medicationsList.map((m) => [m.name, m.dose, m.frequency].filter(Boolean).join(' ')).join(isArabic ? '، ' : ', ')}
-                    </Typography>
-                  ) : null}
-                  {!lastReport && lastVisit?.doctorNote ? <Typography sx={{ mt: 0.5 }}>{lastVisit.doctorNote}</Typography> : null}
-                  {lastReport?.medicationsList?.length ? (
-                    <Button size="small" sx={{ mt: 1, fontWeight: 800 }} onClick={() => { setMeds(lastReport.medicationsList.map((m) => ({ ...EMPTY_MED, ...m }))); setDirty(true); }}>
-                      {t('كرّر نفس العلاج', 'Repeat the same treatment')}
+            {draftStatus === 'conflict' ? (
+              <Alert
+                severity="warning" sx={{ borderRadius: 3, fontWeight: 700 }}
+                action={(
+                  <Stack direction="row" gap={1} flexWrap="wrap">
+                    <Button size="small" color="inherit" variant="outlined" onClick={() => { const d = draftRef.current?.resolve('theirs'); if (d) showDraft(d); }}>
+                      {t('هات النسخة التانية', 'Use the other copy')}
                     </Button>
-                  ) : null}
-                </>
-              ) : <Typography color="text.secondary" fontWeight={600}>{t('دي أول زيارة للمريض.', 'This is the patient’s first visit.')}</Typography>}
-            </Card>
-
-            <Card icon={<AutoAwesomeIcon sx={{ color: '#7c3aed' }} />} title={t('ملخص المريض قبل الكشف', 'Patient summary before the visit')}>
-              {summary.text ? (
-                <Typography sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{summary.text}</Typography>
-              ) : (
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{t('من الزيارات والتقارير اللي فاتت', 'From previous visits and reports')}</Typography>
-              )}
-              {summary.error ? <Alert severity="error" sx={{ mt: 1 }}>{summary.error}</Alert> : null}
-              <Button
-                variant="outlined" sx={{ mt: 1.5, borderRadius: 3, fontWeight: 800 }} onClick={runSummary}
-                disabled={summary.loading || !patient} startIcon={summary.loading ? <CircularProgress size={16} /> : <AutoAwesomeIcon />}
+                    <Button size="small" color="inherit" onClick={() => { setDraftStatus(''); draftRef.current?.resolve('mine'); }}>
+                      {t('خلّي اللي هنا', 'Keep this one')}
+                    </Button>
+                  </Stack>
+                )}
               >
-                {summary.text ? t('لخّص تاني', 'Summarize again') : t('لخّص الملف', 'Summarize the file')}
-              </Button>
-            </Card>
-
-            <Button
-              variant="text"
-              onClick={() => setAdvancedOpen((open) => !open)}
-              sx={{ alignSelf: 'start', fontWeight: 800, textTransform: 'none', color: 'text.secondary' }}
-            >
-              {advancedOpen
-                ? t('إخفاء الأدوات الإضافية', 'Hide extra tools')
-                : t('＋ أدوات إضافية (مرفقات، تحاليل، طلبات)', '+ Extra tools (attachments, labs, requests)')}
-            </Button>
-
-            {advancedOpen && patientId ? <AttachmentsGallery patientId={patientId} appointmentId={appt.id} isArabic={isArabic} /> : null}
-
-            {advancedOpen && patientId && !dentist ? (
-              showLabTrend ? (
-                <LabTrendAnalyzer
-                  patientId={patientId}
-                  doctorUid={uid}
-                  isArabic={isArabic}
-                  patientContext={patientContext()}
-                  onInsertSummary={(line) => {
-                    setForm((f) => ({ ...f, findings: f.findings ? `${f.findings}\n${line}` : line }));
-                    setDirty(true);
-                    notify(t('تمت إضافة ملخص التحليل للتقرير', 'Lab trend summary added to report'), 'success');
-                  }}
-                />
-              ) : (
-                <Button
-                  variant="outlined"
-                  startIcon={<ScienceRoundedIcon />}
-                  onClick={() => setShowLabTrend(true)}
-                  sx={{
-                    borderRadius: 3.5,
-                    py: 1.25,
-                    fontWeight: 900,
-                    textTransform: 'none',
-                    bgcolor: '#f0f9ff',
-                    borderColor: '#7dd3fc',
-                    color: '#0369a1',
-                  }}
-                >
-                  {t('تصوير ومقارنة تحليل بالقديم (AI Lab Trend)', 'Scan & Compare Lab Trend (AI)')}
-                </Button>
-              )
+                {t('الكشف ده اتكتب فيه كلام من جهاز تاني. تكمل على أنهي نسخة؟', 'This visit was also edited on another device. Which copy do you want?')}
+              </Alert>
             ) : null}
-
-            {advancedOpen && <Card title={t('اطلب من المساعد', 'Ask the assistant')}>
-              <QuickRequests doctorUid={uid} currentUid={uid} patient={appt} isArabic={isArabic} />
-            </Card>}
-          </Stack>
-
-          {/* Right: what the doctor writes, one step at a time */}
-          <Stack spacing={2.5}>
             <StepFlow
               steps={visitSteps}
               value={Math.min(step, visitSteps.length - 1)}
@@ -753,6 +872,49 @@ export default function VisitPage() {
               isArabic={isArabic}
               sticky={false}
             />
+            {uid && doctor ? (
+              <Card hidden={activeStep !== 'report'}>
+                <MyTemplates
+                  uid={uid} saved={doctor.visitTemplates} note={{ form, meds, tests }} notify={notify} isArabic={isArabic}
+                  onSaved={(id, template) => setDoctor((d) => {
+                    const visitTemplates = { ...d?.visitTemplates };
+                    if (template) visitTemplates[id] = template; else delete visitTemplates[id];
+                    return { ...d, visitTemplates };
+                  })}
+                  onApply={(x) => addToReport(x, t(`«${x.name}» اتضاف للتقرير`, `“${x.name}” added to the report`))}
+                />
+              {spec && <Box sx={{ mt: 1.5 }}>
+                <SpecialtyPresets
+                  spec={spec}
+                  isArabic={isArabic}
+                  dense
+                  activeKey={noteTemplate?.key}
+                  onApply={(template) => {
+                    const written = Object.values(form).some(value => String(value || '').trim());
+                    if (written && !window.confirm(t('هيتم استبدال اللي مكتوب في التقرير. تكمل؟','This replaces the text already written in the report. Continue?'))) return;
+                    setForm({ complaint: template.complaint, findings: template.findings, diagnosis: template.diagnosis, plan: template.plan });
+                    setNoteTemplate(template);
+                    setDirty(true);
+                  }}
+                />
+              </Box>}
+              {dentist && <Box sx={{ mt: 1.5 }}>
+                <DentalNoteTemplates
+                  isArabic={isArabic}
+                  dense
+                  activeKey={noteTemplate?.key}
+                  onApply={(template) => {
+                    const written = Object.values(form).some(value => String(value || '').trim());
+                    if (written && !window.confirm(t('هيتم استبدال اللي مكتوب في التقرير. تكمل؟','This replaces the text already written in the report. Continue?'))) return;
+                    setForm({ complaint: template.complaint, findings: template.findings, diagnosis: template.diagnosis, plan: template.plan });
+                    setNoteTemplate(template);
+                    setDirty(true);
+                  }}
+                />
+                {procedureSummary && <Typography variant="body2" sx={{ mt: 1, fontWeight: 700 }}>{procedureSummary}</Typography>}
+              </Box>}
+              </Card>
+            ) : null}
             {uid && ownsAppt ? (
               <SessionRecorder
                 key={appt.id}
@@ -779,9 +941,9 @@ export default function VisitPage() {
                 doctorUid={uid}
                 doctor={doctor}
                 isArabic={isArabic}
-                appointmentId={appt.id}
-                appointment={appt}
-                editable
+                appointmentId={reportOnly ? null : appt.id}
+                appointment={reportOnly ? null : appt}
+                editable={!reportOnly}
                 onInsert={(field, text) => {
                   const target = field === 'procedures' ? 'plan' : field;
                   setForm((f) => ({ ...f, [target]: f[target] ? `${f[target]}\n${text}` : text }));
@@ -790,8 +952,8 @@ export default function VisitPage() {
               />
             )}
             {dentist && activeStep === 'dental' && dental.error && <Typography color="error">{t('تعذر تحميل سجل الأسنان','Could not load dental records')}</Typography>}
-            {dentist && activeStep === 'dental' && patient?.id === patientId && !dental.loading && !dental.error && <DentalVisitPanel key={appointmentId} doctor={doctor} doctorUid={uid} patient={patient} patientId={patientId} appointment={appt} rows={dental.rows} onProceduresChange={() => setDirty(true)} isArabic={isArabic}/>}
-            {spec && (
+            {dentist && !reportOnly && activeStep === 'dental' && patient?.id === patientId && !dental.loading && !dental.error && <DentalVisitPanel key={appointmentId} doctor={doctor} doctorUid={uid} patient={patient} patientId={patientId} appointment={appt} rows={dental.rows} onProceduresChange={() => setDirty(true)} isArabic={isArabic}/>}
+            {spec && !reportOnly && (
               <Box hidden={activeStep !== 'specialty'} sx={{ display: activeStep === 'specialty' ? 'block' : 'none' }}>
               <SpecialtyVisitPanel
                 key={`${appt.id}:${spec.key}`}
@@ -822,35 +984,7 @@ export default function VisitPage() {
               />
               </Box>
             )}
-            {spec && <Card hidden={activeStep !== 'report'} title={t(`قوالب ${spec.panelAr}`, `${spec.panelEn} templates`)}>
-              <SpecialtyPresets
-                spec={spec}
-                isArabic={isArabic}
-                activeKey={noteTemplate?.key}
-                onApply={(template) => {
-                  const written = Object.values(form).some(value => String(value || '').trim());
-                  if (written && !window.confirm(t('هيتم استبدال اللي مكتوب في التقرير. تكمل؟','This replaces the text already written in the report. Continue?'))) return;
-                  setForm({ complaint: template.complaint, findings: template.findings, diagnosis: template.diagnosis, plan: template.plan });
-                  setNoteTemplate(template);
-                  setDirty(true);
-                }}
-              />
-            </Card>}
-            {dentist && <Card hidden={activeStep !== 'report'} title={t('قوالب تقارير الأسنان','Dental note templates')}>
-              <DentalNoteTemplates
-                isArabic={isArabic}
-                activeKey={noteTemplate?.key}
-                onApply={(template) => {
-                  const written = Object.values(form).some(value => String(value || '').trim());
-                  if (written && !window.confirm(t('هيتم استبدال اللي مكتوب في التقرير. تكمل؟','This replaces the text already written in the report. Continue?'))) return;
-                  setForm({ complaint: template.complaint, findings: template.findings, diagnosis: template.diagnosis, plan: template.plan });
-                  setNoteTemplate(template);
-                  setDirty(true);
-                }}
-              />
-              {procedureSummary && <Typography variant="body2" sx={{ mt: 1, fontWeight: 700 }}>{procedureSummary}</Typography>}
-            </Card>}
-            <Card hidden={activeStep !== 'vitals'} icon={<MonitorHeartIcon sx={{ color: '#10b981' }} />} title={t('العلامات الحيوية', 'Vitals')}>
+            <Card hidden={activeStep !== 'vitals'} icon={<MonitorHeartIcon color="primary" fontSize="small" />} title={t('العلامات الحيوية', 'Vitals')}>
               <Stack direction="row" justifyContent="flex-end" sx={{ mb: 1.5, mt: -0.5 }}>
                 <Button
                   size="small"
@@ -861,9 +995,6 @@ export default function VisitPage() {
                     borderRadius: 2.5,
                     fontWeight: 800,
                     textTransform: 'none',
-                    bgcolor: '#eff6ff',
-                    borderColor: '#bfdbfe',
-                    color: '#1d4ed8',
                   }}
                 >
                   {dentist ? t('حاسبات الأسنان','Dental calculators') : t('حاسبات طبية (CHA₂DS₂ / eGFR / BMI)', 'Clinical Calculators')}
@@ -876,7 +1007,7 @@ export default function VisitPage() {
                 ].map(([k, lbl, ph]) => (
                   <TextField
                     key={k} size="small" label={lbl} placeholder={ph} value={vitals[k]} sx={fieldSx}
-                    onChange={(e) => setVitals((x) => ({ ...x, [k]: e.target.value }))}
+                    onChange={(e) => { vitalsLoaded.current = true; setVitals((x) => ({ ...x, [k]: e.target.value })); setDirty(true); }}
                     inputProps={{ style: { textAlign: 'center', fontWeight: 800 }, dir: 'ltr' }}
                   />
                 ))}
@@ -888,23 +1019,24 @@ export default function VisitPage() {
                       key={s.id}
                       size="small"
                       label={`${s.name}: ${s.scoreText}`}
-                      sx={{ fontWeight: 800, bgcolor: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' }}
+                      sx={{ fontWeight: 700 }}
                     />
                   ))}
                 </Stack>
               )}
             </Card>
 
-            <Card hidden={activeStep !== 'report'} icon={<DescriptionIcon sx={{ color: '#7c3aed' }} />} title={t('التقرير والروشتة', 'Report & prescription')}>
-              <DictationButton disabled={sessionOpen} onListeningChange={setDictating} onText={onDictated} onError={(m) => notify(m)} isArabic={isArabic} />
-              {structuring ? (
-                <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1.5 }}>
-                  <CircularProgress size={18} sx={{ color: '#7c3aed' }} />
-                  <Typography fontWeight={800} sx={{ color: '#7c3aed' }}>{t('شافي AI بيرتّب كلامك في تقرير…', 'Shafy AI is turning your words into a report…')}</Typography>
-                </Stack>
+            <Card hidden={activeStep !== 'report'} icon={<DescriptionIcon color="primary" fontSize="small" />} title={t('التقرير والروشتة', 'Report & prescription')}>
+              <DictationButton key={String(appointmentId)} uid={uid} visitId={String(appointmentId)} disabled={sessionOpen} onListeningChange={setDictating} onOpenChange={setDictationOpen} onText={onDictated} isArabic={isArabic} />
+              {toCheck.length ? (
+                <Alert severity="warning" sx={{ mt: 1.5 }} onClose={() => setToCheck([])}>
+                  {t('راجع دول قبل ما تحفظ: ', 'Check these before saving: ')}
+                  <b>{toCheck.filter((x) => !x.said).map((x) => (x.drug ? t(`اسم وجرعة ${x.drug}`, `${x.drug} name and dose`) : FIELD_NAMES[x.field][isArabic ? 0 : 1])).join(isArabic ? '، ' : ', ')}</b>
+                  {toCheck.filter((x) => x.said).map((x) => <Box key={x.said} dir="auto">{t('ما دخلش التقرير: ', 'Not in the report: ')}«{x.said}»</Box>)}
+                </Alert>
               ) : null}
               {transcript ? (
-                <Typography variant="body2" sx={{ mt: 1.5, bgcolor: '#f5f3ff', color: '#6d28d9', borderRadius: 2, p: 1.2 }}>
+                <Typography variant="body2" sx={{ mt: 1.5, bgcolor: 'action.hover', color: 'text.secondary', borderRadius: '10px', p: 1.2 }}>
                   {t('اللي اتقال:', 'Transcript:')} {transcript}
                 </Typography>
               ) : null}
@@ -920,14 +1052,14 @@ export default function VisitPage() {
                   config={{
                     complaint: { minRows: 2 },
                     findings: { minRows: 2 },
-                    diagnosis: { minRows: 2 },
+                    diagnosis: { minRows: 2, id: 'visit-diagnosis' },
                     procedure: { minRows: 2 },
                   }}
                 />
               </Box>
 
               <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 2.5, mb: 1 }}>
-                <MedicationIcon sx={{ color: '#16a34a' }} fontSize="small" />
+                <MedicationIcon color="primary" fontSize="small" />
                 <Typography fontWeight={900}>{t('الأدوية', 'Medications')}</Typography>
               </Stack>
               {spec && (
@@ -967,9 +1099,9 @@ export default function VisitPage() {
               </Stack>}
               <Stack spacing={1.2}>
                 {meds.map((m, i) => (
-                  <Box key={i} sx={{ bgcolor: '#f8fafc', borderRadius: 3, p: 1.2 }}>
+                  <Box key={i} sx={{ bgcolor: '#f8fafc', borderRadius: '12px', p: 1.2 }}>
                     <Stack direction="row" spacing={1} alignItems="center">
-                      <TextField size="small" fullWidth placeholder={t('اسم الدواء (عربي أو إنجليزي)', 'Drug name')} value={m.name} onChange={(e) => setMed(i, 'name', e.target.value)} sx={{ bgcolor: '#fff' }} />
+                      <TextField id={i === 0 ? 'visit-first-med' : undefined} size="small" fullWidth placeholder={t('اسم الدواء (عربي أو إنجليزي)', 'Drug name')} value={m.name} onChange={(e) => setMed(i, 'name', e.target.value)} sx={{ bgcolor: '#fff' }} />
                       <IconButton size="small" color="error" onClick={() => { setMeds((x) => (x.length > 1 ? x.filter((_, j) => j !== i) : [{ ...EMPTY_MED }])); setDirty(true); }}>
                         <DeleteOutlineIcon fontSize="small" />
                       </IconButton>
@@ -1043,14 +1175,18 @@ export default function VisitPage() {
                 value={tests} onChange={(e) => { setTests(e.target.value); setDirty(true); }} fullWidth sx={{ ...fieldSx, mt: 2 }}
               />
 
-              <FormControlLabel
+              {saveOnly && !savedReportId ? <FormControlLabel
                 sx={{ mt: 1.5 }}
                 control={<Switch checked={sendRx} onChange={(e) => setSendRx(e.target.checked)} />}
                 label={t('افتح واتساب بالروشتة للمريض بعد الحفظ', 'Open WhatsApp with the prescription after saving')}
-              />
+              /> : null}
               {savedReportId ? (
                 <Typography variant="body2" fontWeight={800} sx={{ color: '#059669', mt: 1 }}>
                   ✓ {t('التقرير محفوظ', 'Report saved')}{dirty ? t(' (فيه تعديلات لسه ماتحفظتش)', ' (unsaved changes)') : ''}
+                  {' '}
+                  <Link href={withLang(`/patient-reports/${savedReportId}`)} style={{ color: '#1d4ed8', textDecoration: 'underline' }}>
+                    {t('افتحه للطباعة', 'Open to print')}
+                  </Link>
                 </Typography>
               ) : null}
               {rxUrl ? (
@@ -1063,9 +1199,9 @@ export default function VisitPage() {
               ) : null}
             </Card>
 
-            <Card hidden={activeStep !== 'follow'} icon={<EventRepeatIcon sx={{ color: '#2563eb' }} />} title={t('إعادة كشف', 'Follow-up visit')}>
+            <Card hidden={activeStep !== 'follow'} icon={<EventRepeatIcon color="primary" fontSize="small" />} title={t('إعادة كشف', 'Follow-up visit')}>
               {booked ? (
-                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ bgcolor: '#ecfdf5', borderRadius: 2, p: 1.5 }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ bgcolor: '#ecfdf5', borderRadius: '10px', p: 1.5 }}>
                   <Typography fontWeight={900} sx={{ color: '#047857' }}>
                     ✓ {t('اتحجزت', 'Booked')} {dayLabel(booked.date, isArabic)} {t('الساعة', 'at')} {format12h(booked.time, isArabic)}
                   </Typography>
@@ -1096,8 +1232,8 @@ export default function VisitPage() {
                       <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 1.5 }}>
                         {slots.map((sl) => (
                           <Button
-                            key={`${sl.date}_${sl.time}`} variant="outlined" color="success" onClick={() => setSlotToBook(sl)}
-                            sx={{ flexDirection: 'column', borderRadius: 2.5, bgcolor: '#ecfdf5', lineHeight: 1.3, textTransform: 'none' }}
+                            key={`${sl.date}_${sl.time}`} variant="outlined" onClick={() => setSlotToBook(sl)}
+                            sx={{ flexDirection: 'column', borderRadius: '12px', lineHeight: 1.3, textTransform: 'none' }}
                           >
                             <Typography variant="caption" fontWeight={800}>{dayLabel(sl.date, isArabic)}</Typography>
                             <Typography fontWeight={900}>{format12h(sl.time, isArabic)}</Typography>
@@ -1114,31 +1250,61 @@ export default function VisitPage() {
               )}
             </Card>
 
-            <Button color="inherit" sx={{ alignSelf: 'center', textDecoration: 'underline', fontWeight: 800, color: '#64748b' }} onClick={() => askFinish(false)} disabled={finishing}>
-              {t('خلص الكشف من غير ما تنادي على حد', 'Finish without calling anyone')}
-            </Button>
+            {reportOnly ? null : (
+              <Box>
+                <Button color="inherit" size="small" aria-expanded={requestsOpen} onClick={() => setRequestsOpen((x) => !x)} sx={{ fontWeight: 700, color: 'text.secondary' }}>
+                  {t('اطلب حاجة من المساعد', 'Ask the assistant for something')}
+                </Button>
+                {requestsOpen ? <Card sx={{ mt: 1 }}><QuickRequests doctorUid={uid} currentUid={uid} patient={appt} isArabic={isArabic} /></Card> : null}
+              </Box>
+            )}
           </Stack>
+
+          {wide && showFile && filePanel ? (
+            <Paper elevation={0} component="aside" sx={{ position: 'sticky', top: 88, display: 'flex', maxHeight: 'max(360px, calc(100vh - 330px))', '& > section': { flex: 1, height: 'auto', minWidth: 0 }, borderRadius: '16px', border: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
+              {filePanel}
+            </Paper>
+          ) : null}
         </Box>
       </Box>
 
+      {!wide && filePanel ? (
+        <Drawer
+          anchor={isArabic ? 'left' : 'right'} open={showFile} onClose={() => setFileOpen(false)} sx={{ zIndex: 1300 }}
+          PaperProps={{ sx: { width: { xs: '100%', sm: 420 }, maxWidth: '100%' } }}
+        >
+          {filePanel}
+        </Drawer>
+      ) : null}
+
       {/* Sticky footer */}
       <Paper
-        elevation={8} dir={dir}
-        sx={{ position: 'fixed', bottom: 16, insetInline: { xs: 12, md: '50%' }, transform: { md: 'translateX(50%)' }, width: { md: 560 }, p: 1.5, borderRadius: 4, display: 'flex', gap: 1.2, zIndex: 1200 }}
+        elevation={6} dir={dir}
+        sx={{ position: 'fixed', bottom: 16, '@media (max-width: 1024px)': { bottom: 'calc(76px + env(safe-area-inset-bottom))' }, left: 12, right: 12, mx: 'auto', maxWidth: 480, p: 1, borderRadius: '16px', display: 'flex', gap: 1.2, zIndex: 1200 }}
       >
-        <Button
-          variant="outlined" color="inherit" sx={{ borderRadius: 3, fontWeight: 900, px: 3 }} disabled={finishing}
-          onClick={async () => { if (await saveAll()) notify(t('اتحفظ', 'Saved'), 'success'); }}
-        >
-          {t('حفظ', 'Save')}
-        </Button>
-        <Button
-          fullWidth variant="contained" disabled={finishing} onClick={() => askFinish(true)}
-          startIcon={finishing ? null : <CheckCircleIcon />}
-          sx={{ bgcolor: '#059669', '&:hover': { bgcolor: '#047857' }, borderRadius: 3, py: 1.5, fontWeight: 900, fontSize: 18 }}
-        >
-          {finishing ? <CircularProgress size={24} color="inherit" /> : t('خلص واللي بعده', 'Finish & next patient')}
-        </Button>
+        {saveOnly ? (
+          <Button
+            fullWidth variant="contained" disabled={finishing || (reportOnly && !patient)} onClick={saveReport}
+            sx={{ borderRadius: '10px', py: 1.25, fontWeight: 800, fontSize: 16 }}
+          >
+            {finishing ? <CircularProgress size={24} color="inherit" /> : t('احفظ التقرير', 'Save the report')}
+          </Button>
+        ) : (
+          <>
+            <Button
+              color="inherit" sx={{ borderRadius: '10px', fontWeight: 700, px: 3 }} disabled={finishing}
+              onClick={async () => { if (await saveAll()) notify(t('اتحفظ', 'Saved'), 'success'); }}
+            >
+              {t('حفظ', 'Save')}
+            </Button>
+            <Button
+              fullWidth variant="contained" disabled={finishing} onClick={askFinish}
+              sx={{ borderRadius: '10px', py: 1.25, fontWeight: 800, fontSize: 16 }}
+            >
+              {finishing ? <CircularProgress size={24} color="inherit" /> : t('خلص واللي بعده', 'Finish & next patient')}
+            </Button>
+          </>
+        )}
       </Paper>
 
       <Dialog open={!!slotToBook} onClose={() => setSlotToBook(null)} dir={dir}>
@@ -1152,14 +1318,13 @@ export default function VisitPage() {
         </DialogActions>
       </Dialog>
 
-      <Dialog open={!!confirmFinish} onClose={() => setConfirmFinish(null)} dir={dir}>
-        <DialogTitle sx={{ fontWeight: 900 }}>{t('تنهي الكشف من غير تقرير؟', 'Finish without a report?')}</DialogTitle>
-        <DialogContent>{t('مفيش تشخيص أو علاج متسجل للزيارة دي.', 'No diagnosis or treatment has been written for this visit.')}</DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirmFinish(null)}>{t('ارجع', 'Go back')}</Button>
-          <Button variant="contained" onClick={() => finish(confirmFinish?.callNext)}>{t('أيوه خلص', 'Yes, finish')}</Button>
-        </DialogActions>
-      </Dialog>
+      <FinishReview
+        open={review} onClose={() => setReview(false)} onEdit={editFromReview} onFinish={finish} busy={finishing} empty={!hasReport}
+        diagnosis={form.diagnosis.trim()} meds={meds.filter((m) => m.name.trim())} isArabic={isArabic}
+        periods={REBOOK} days={rebookDays} onDays={loadSlots} slots={slots} slotsLoading={slotsLoading}
+        slot={pickedSlot} onSlot={setPickedSlot} booked={booked} notNeeded={noFollowUp} onNotNeeded={() => { setNoFollowUp(true); setPickedSlot(null); }}
+        sendRx={sendRx} onSendRx={setSendRx} phone={phone} alreadySent={!!rxUrl}
+      />
 
       {dentist && <DentalCalculatorsDialog key={appointmentId} open={calcOpen} onClose={()=>setCalcOpen(false)} weight={vitals.weight || patient?.weight} isArabic={isArabic} onInsertToReport={handleInsertCalcScore}/>}
       <ClinicalCalculatorsDialog
@@ -1197,8 +1362,10 @@ export default function VisitPage() {
         }}
       />
 
-      <Snackbar open={!!toast} autoHideDuration={4500} onClose={() => setToast(null)} anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
-        {toast ? <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)}>{toast.text}</Alert> : undefined}
+      <Snackbar open={!!toast} autoHideDuration={toast?.undo ? 8000 : 4500} onClose={(_, reason) => { if (reason !== 'clickaway') setToast(null); }} anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
+        {toast ? <Alert severity={toast.severity} variant="filled" dir={dir} onClose={toast.undo ? undefined : () => setToast(null)}
+          action={toast.undo ? <Button color="inherit" size="small" sx={{ fontWeight: 800 }} onClick={() => { toast.undo(); setToast(null); }}>{t('تراجع', 'Undo')}</Button> : undefined}
+        >{toast.text}</Alert> : undefined}
       </Snackbar>
     </AppLayout>
   );

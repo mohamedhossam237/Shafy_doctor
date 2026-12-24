@@ -157,7 +157,7 @@ export default function DentalCasesPage() {
             <Button size="small" variant="contained" component={Link} href={{ pathname: '/dental/chart', query: { patientId: patient.id, lang } }}>
               {t('ملف الأسنان', 'Dental file')}
             </Button>
-            <Button size="small" variant="outlined" component={Link} href={{ pathname: '/prescription/new', query: { patientId: patient.id, lang } }}>
+            <Button size="small" variant="outlined" component={Link} href={{ pathname: '/visit/new', query: { patientId: patient.id, lang } }}>
               {t('تقرير وروشتة', 'Report')}
             </Button>
           </Stack>

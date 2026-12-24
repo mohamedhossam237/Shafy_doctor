@@ -10,14 +10,16 @@ const toDate = (v) => (v?.toDate ? v.toDate() : v?.seconds ? new Date(v.seconds 
 
 /**
  * Photos the assistant uploaded for this patient (labs, X-rays, prescriptions), newest first.
- * Opening one marks it seen for the doctor.
+ * Opening one marks it seen for the doctor. Pass `items` to show a list the caller already loaded.
  */
-export default function AttachmentsGallery({ patientId, appointmentId = null, isArabic = true, sx }) {
-  const [items, setItems] = React.useState([]);
+export default function AttachmentsGallery({ patientId, appointmentId = null, items: given = null, title, isArabic = true, sx }) {
+  const [loaded, setItems] = React.useState([]);
+  const items = given || loaded;
+  const own = !given;
   const [open, setOpen] = React.useState(null);
   const t = (ar, en) => (isArabic ? ar : en);
 
-  React.useEffect(() => subscribeAttachments(patientId, setItems), [patientId]);
+  React.useEffect(() => (own ? subscribeAttachments(patientId, setItems) : undefined), [patientId, own]);
 
   const show = (att) => {
     setOpen(att);
@@ -29,13 +31,13 @@ export default function AttachmentsGallery({ patientId, appointmentId = null, is
 
   return (
     <Paper elevation={0} sx={{ p: 2.5, borderRadius: 4, border: '1px solid', borderColor: 'divider', ...sx }} dir={isArabic ? 'rtl' : 'ltr'}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
+      {title === '' ? null : <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
         <Stack direction="row" spacing={1} alignItems="center">
           <AttachFileIcon sx={{ color: '#0891b2' }} />
-          <Typography fontWeight={800} fontSize={16}>{t('التحاليل والأشعة', 'Labs & X-rays')}</Typography>
+          <Typography fontWeight={800} fontSize={16}>{title || t('التحاليل والأشعة', 'Labs & X-rays')}</Typography>
         </Stack>
         {unseen > 0 ? <Chip size="small" color="error" label={t(`${unseen} جديد`, `${unseen} new`)} sx={{ fontWeight: 900 }} /> : null}
-      </Stack>
+      </Stack>}
 
       {items.length === 0 ? (
         <Typography variant="body2" color="text.secondary" fontWeight={600}>

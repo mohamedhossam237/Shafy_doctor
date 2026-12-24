@@ -955,7 +955,7 @@ export default function DashboardIndexPage() {
 
               </div>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                <Link href={withLang('/patient-reports/new')} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '999px', background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.28)', color: '#ffffff', textDecoration: 'none', fontSize: '0.78rem', fontWeight: 800 }}>
+                <Link href={withLang('/visit/new')} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '999px', background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.28)', color: '#ffffff', textDecoration: 'none', fontSize: '0.78rem', fontWeight: 800 }}>
                   <AssessmentRoundedIcon sx={{ fontSize: 16 }} />
                   <span>{isDentist ? (isArabic ? 'تقرير أسنان جديد' : 'New dental report') : (isArabic ? 'تقرير طبي جديد' : 'New report')}</span>
                 </Link>
@@ -1280,7 +1280,7 @@ export default function DashboardIndexPage() {
                       activeTab === 'appointments'
                         ? '/appointments/new'
                         : activeTab === 'reports'
-                        ? '/patient-reports/new'
+                        ? '/visit/new'
                         : '/marketing'
                     )}
                     className="btn btn-primary"
@@ -1512,7 +1512,7 @@ export default function DashboardIndexPage() {
                     <h4 style={{ fontSize: '0.98rem', fontWeight: 900, color: '#1e293b', marginBottom: '6px' }}>
                       {isDentist ? (isArabic ? 'لا توجد تقارير أسنان حديثة' : 'No recent dental reports') : (isArabic ? 'لا توجد تقارير طبية مؤخراً' : 'No recent medical reports')}
                     </h4>
-                    <Link href={withLang('/patient-reports/new')} className="btn btn-primary" style={{ marginTop: '10px', fontSize: '0.84rem' }}>
+                    <Link href={withLang('/visit/new')} className="btn btn-primary" style={{ marginTop: '10px', fontSize: '0.84rem' }}>
                       <AddCircleRoundedIcon sx={{ fontSize: 17 }} />
                       <span>{isDentist ? (isArabic ? 'إنشاء تقرير أسنان' : 'Create Dental Report') : (isArabic ? 'إنشاء تقرير طبي' : 'Create Report')}</span>
                     </Link>

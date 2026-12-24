@@ -587,7 +587,7 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
                   </Typography>
                   <Button
                     component={Link}
-                    href={`/prescription/new?appointmentId=${id}${(appt?.patientId || appt?.patientUID || appt?.patientID) ? `&patientId=${appt.patientId || appt.patientUID || appt.patientID}` : ''}${appt?.tooth ? `&tooth=${appt.tooth}` : ''}${isAr ? '&lang=ar' : '&lang=en'}`}
+                    href={`/visit/${id}?lang=${isAr ? 'ar' : 'en'}`}
                     variant="outlined"
                     size="small"
                     startIcon={<AddIcon />}
@@ -671,7 +671,6 @@ export default function AppointmentDetailsPage({ themeMode, setThemeMode }) {
           </Paper>
 
         {/* Dialogs */}
-        {/* AddReportDialog removed - now using /prescription/new page */}
         <ReportViewDialog open={Boolean(viewReport)} onClose={() => setViewReport(null)} report={viewReport} isAr={isAr} />
         <UpdateAppointmentDialog
           open={updateOpen}

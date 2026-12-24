@@ -1253,7 +1253,7 @@ export default function PatientDetailsPage() {
                       <Button
                         variant="contained"
                         startIcon={<DescriptionIcon />}
-                        onClick={() => router.push(`/prescription/new?patientId=${patient.id}${isArabic ? '&lang=ar' : '&lang=en'}`)}
+                        onClick={() => router.push(`/visit/new?patientId=${patient.id}${isArabic ? '&lang=ar' : '&lang=en'}`)}
                         sx={{
                           bgcolor: '#ffffff !important',
                           background: '#ffffff !important',
@@ -2150,7 +2150,7 @@ export default function PatientDetailsPage() {
                           variant="contained"
                           size="small"
                           startIcon={<DescriptionIcon />}
-                          onClick={() => router.push(`/prescription/new?patientId=${patient.id}${isArabic ? '&lang=ar' : '&lang=en'}`)}
+                          onClick={() => router.push(`/visit/new?patientId=${patient.id}${isArabic ? '&lang=ar' : '&lang=en'}`)}
                         >
                           {label('New Prescription', 'وصفة جديدة')}
                         </Button>

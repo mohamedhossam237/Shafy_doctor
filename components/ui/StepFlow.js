@@ -47,6 +47,7 @@ export default function StepFlow({ steps = [], value = 0, onChange, isArabic = t
               py: 0.5,
               minHeight: 34,
               whiteSpace: 'nowrap',
+              flexShrink: 0,
               fontWeight: 800,
               fontSize: '0.8rem',
               color: active ? 'primary.contrastText' : step.done ? 'primary.main' : 'text.secondary',
@@ -58,6 +59,7 @@ export default function StepFlow({ steps = [], value = 0, onChange, isArabic = t
               component="span"
               sx={{
                 display: 'inline-grid',
+                flexShrink: 0,
                 placeItems: 'center',
                 width: 20,
                 height: 20,

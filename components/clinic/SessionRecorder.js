@@ -49,6 +49,7 @@ export default function SessionRecorder({
   const [busy, setBusy] = React.useState(false);
   const [menu, setMenu] = React.useState(null); // { anchor, index }
   const [confirmDiscard, setConfirmDiscard] = React.useState(false);
+  const [expanded, setExpanded] = React.useState(false); // before a session starts, only its title takes room
   const [support, setSupport] = React.useState('yes');
   const listenerRef = React.useRef(null);
   const boxRef = React.useRef(null);
@@ -215,16 +216,21 @@ export default function SessionRecorder({
   );
 
   return (
-    <Paper elevation={0} dir={isArabic ? 'rtl' : 'ltr'} sx={{ p: 2.5, borderRadius: 4, border: '1px solid', borderColor: phase === 'listening' ? '#fca5a5' : 'divider' }}>
+    <Paper elevation={0} dir={isArabic ? 'rtl' : 'ltr'} sx={{ px: 2.5, py: phase === 'idle' && !expanded ? 1 : 2, borderRadius: '16px', border: '1px solid', borderColor: phase === 'listening' ? '#fca5a5' : 'divider' }}>
       {!collapsed && (
-        <Stack direction="row" spacing={1} useFlexGap alignItems="center" sx={{ mb: 1 }}>
-          <RecordVoiceOverIcon sx={{ color: '#0f766e' }} />
-          <Typography fontWeight={900} fontSize={16}>{t('تسجيل الجلسة وكلام المريض', 'Visit session')}</Typography>
+        <Stack direction="row" spacing={1} useFlexGap alignItems="center" sx={{ mb: phase === 'idle' && !expanded ? 0 : 1 }}>
+          <RecordVoiceOverIcon color="primary" fontSize="small" />
+          <Typography fontWeight={800} fontSize={15} sx={{ flex: 1 }}>{t('تسجيل الجلسة وكلام المريض', 'Visit session')}</Typography>
+          {phase === 'idle' ? (
+            <Button size="small" aria-expanded={expanded} onClick={() => setExpanded((x) => !x)} sx={{ fontWeight: 700 }}>
+              {expanded ? t('إخفاء', 'Hide') : t('سجّل الجلسة', 'Record the session')}
+            </Button>
+          ) : null}
         </Stack>
       )}
       {problem ? <Alert severity="warning" sx={{ mb: 1.5 }}>{problem}</Alert> : null}
 
-      {phase === 'idle' && (support !== 'yes' ? (
+      {phase === 'idle' && expanded && (support !== 'yes' ? (
         <Alert severity="info">
           {support === 'desktop'
             ? t('تسجيل الجلسة مش متاح في نسخة الكمبيوتر. افتح الكشف من متصفح Chrome.', 'Session recording is not available in the desktop app. Open the visit in Chrome.')
@@ -245,7 +251,7 @@ export default function SessionRecorder({
             </Typography>}
           />
           <Button fullWidth variant="contained" disabled={!consent || micBusy} onClick={listen} startIcon={<FiberManualRecordIcon />}
-            sx={{ py: 1.25, borderRadius: 3, fontWeight: 900, bgcolor: '#0f766e', '&:hover': { bgcolor: '#115e59' } }}>
+            sx={{ py: 1.25, fontWeight: 800 }}>
             {micBusy ? t('وقّف الإملاء الأول', 'Stop dictation first') : t('ابدأ تسجيل الجلسة', 'Start the session')}
           </Button>
         </>
