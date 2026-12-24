@@ -50,7 +50,7 @@ export default function ActivityLog({ report, kind, onKind, hasDental, expensesA
           columns={[t('التفاصيل', 'Details'), t('العملية', 'Activity'), t('المبلغ', 'Amount'), t('التاريخ', 'Date'), copy.clinic]}
           rows={entries.slice(0, limit).map((entry) => {
             const href = visitLink(entry, arabic);
-            const description = [entry.name, entry.service].filter(Boolean).join(' · ');
+            const description = [entry.name, entry.service, entry.note].filter(Boolean).join(' · ');
             const review = paymentReviewDetail(entry, copy);
             return { key: entry.kind + ':' + entry.id, cells: [
               href ? <Button component={Link} href={href} size="small" sx={{ textAlign: 'start', p: 0, minWidth: 0 }}>{description}</Button> : description,

@@ -66,7 +66,7 @@ function Bars({ rows, color, arabic }) {
 }
 
 export default function FinanceSummary({
-  report, prior, open, sentence, clinicRows, expensesAvailable, dentalPayments, copy, arabic, onOpenBalances, onReview,
+  report, prior, open, sentence, clinicRows, expensesAvailable, dentalPayments, copy, arabic, onOpenBalances, onReview, onAddExpense,
 }) {
   const [asTable, setAsTable] = React.useState(false);
   const t = (ar, en) => (arabic ? ar : en);
@@ -179,13 +179,14 @@ export default function FinanceSummary({
           )}
         </SectionCard>
         {expensesAvailable && (
-          <SectionCard sx={card} title={t('المصروفات راحت فين', 'Where expenses went')}>
+          <SectionCard sx={card} title={t('المصروفات راحت فين', 'Where expenses went')}
+            actions={<Button size="small" onClick={onAddExpense}>{t('إضافة مصروف', 'Add expense')}</Button>}>
             {report.expenseCategories.length ? (
               <Bars color={expenseColor} arabic={arabic} rows={report.expenseCategories.map(([label, value]) => ({
                 label, value, detail: report.spent > 0 ? t(`${percent(Math.round(value / report.spent * 100))} من المصروفات`, `${percent(Math.round(value / report.spent * 100))} of expenses`) : '',
               }))} />
             ) : <EmptyState title={t('مفيش مصروفات في الفترة دي', 'No expenses in this period')}
-              description={t('المساعد بيسجل المصروفات من تطبيقه.', 'The assistant records expenses in their app.')} />}
+              description={t('سجّلها من هنا، أو المساعد يسجّلها من تطبيقه.', 'Record them here, or the assistant can in their app.')} />}
           </SectionCard>
         )}
       </Box>

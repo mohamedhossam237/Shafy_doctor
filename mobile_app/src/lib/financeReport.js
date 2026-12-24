@@ -8,7 +8,7 @@ export const FINANCE_PERIODS = [
 ];
 export const FINANCE_SECTIONS = ['overview', 'appointments', 'expenses', 'dental', 'ledger'];
 
-const expenseLabels = {
+export const FINANCE_EXPENSE_CATEGORIES = {
   supplies: ['مستلزمات', 'Supplies'], salaries: ['مرتبات', 'Salaries'],
   rent: ['إيجار', 'Rent'], utilities: ['كهرباء ومياه', 'Utilities'],
   maintenance: ['صيانة', 'Maintenance'], hospitality: ['ضيافة', 'Hospitality'],
@@ -113,7 +113,8 @@ export function prepareFinanceData(appointments, expenses, clinics, dental = [])
     date: dateKey(row.date),
     clinic: row.clinicId == null ? '' : String(row.clinicId),
     amount: piasters(row.amount),
-    category: Object.hasOwn(expenseLabels, row.category) ? row.category : 'other',
+    category: Object.hasOwn(FINANCE_EXPENSE_CATEGORIES, row.category) ? row.category : 'other',
+    note: typeof row.note === 'string' ? row.note : '',
   }));
   const appointmentClinics = new Map(appointmentRows.map(({ id, clinic }) => [id, clinic]));
   const dentalRows = dental.filter((row) => Object.hasOwn(dentalTypes, row.kind)).map((row) => {
@@ -255,7 +256,7 @@ export function buildFinanceReport(data, { days, through, clinic = null, arabic 
     summary.spent += row.amount;
     clinicTotals(row.clinic).spent += row.amount;
     bucket(row.date).spent += row.amount;
-    const category = labelOf(expenseLabels[row.category], arabic);
+    const category = labelOf(FINANCE_EXPENSE_CATEGORIES[row.category], arabic);
     byExpense.set(category, (byExpense.get(category) ?? 0) + row.amount);
     entries.push({ ...row, kind: 'expense', value: row.amount, service: category });
   }

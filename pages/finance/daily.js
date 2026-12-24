@@ -2,18 +2,21 @@ import * as React from 'react';
 import { useRouter } from 'next/router';
 import {
   Alert, Box, Button, CircularProgress, Container, FormControl, MenuItem,
-  Paper, Select, Stack, Tab, Tabs, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  Paper, Select, Snackbar, Stack, Tab, Tabs, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
+import AddRounded from '@mui/icons-material/AddRounded';
 import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import PrintRounded from '@mui/icons-material/PrintRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import * as firestore from 'firebase/firestore';
 import AppLayout from '@/components/AppLayout';
 import ActivityLog from '@/components/finance/ActivityLog';
+import AddExpenseDialog from '@/components/finance/AddExpenseDialog';
 import FinanceSummary from '@/components/finance/FinanceSummary';
 import OpenBalances from '@/components/finance/OpenBalances';
 import { useAuth } from '@/providers/AuthProvider';
 import { db } from '@/lib/firebase';
+import { deleteDoc } from '@/lib/offlineFirestore';
 import { financeCsv, financePrintHtml } from '@/lib/finance/export';
 import { headline, openBalances, priorReport } from '@/lib/finance/insights';
 import {
@@ -38,6 +41,8 @@ export default function DailyFinancePage() {
   const [clinic, setClinic] = React.useState(null);
   const [kind, setKind] = React.useState('all');
   const [printBlocked, setPrintBlocked] = React.useState(false);
+  const [addingExpense, setAddingExpense] = React.useState(false);
+  const [saved, setSaved] = React.useState(null);
   const [reload, setReload] = React.useState(0);
   // Rolling data window: two years covers the 365-day view + its previous
   // period. A custom range older than the window switches to full history.
@@ -103,6 +108,28 @@ export default function DailyFinancePage() {
     setPeriod(range);
   };
 
+  // Applied to the loaded records, so saving does not read two years of data again.
+  const changeExpenses = (update) => setState((previous) => (previous?.uid === uid && previous.data
+    ? { ...previous, data: { ...previous.data, expenses: update(previous.data.expenses) } } : previous));
+  const expenseSaved = (row) => {
+    setAddingExpense(false);
+    changeExpenses((rows) => [...rows, row]);
+    const shown = row.date >= report.startDate && row.date <= report.endDate && (selectedClinic === null || row.clinic === selectedClinic);
+    setSaved({ id: row.id, text: shown ? t('المصروف اتسجل.', 'Expense saved.')
+      : t('المصروف اتسجل، بس مش ظاهر في الفترة أو العيادة المختارة.', 'Expense saved, but it is outside the selected period or clinic.') });
+  };
+  const undoExpense = async () => {
+    const { id } = saved;
+    setSaved({ text: t('جاري التراجع…', 'Undoing…') });
+    try {
+      await deleteDoc(firestore.doc(db, 'expenses', id));
+      changeExpenses((rows) => rows.filter((row) => row.id !== id));
+      setSaved({ text: t('المصروف اتشال.', 'Expense removed.') });
+    } catch (reason) {
+      console.error('Expense undo failed:', reason?.code || reason);
+      setSaved({ id, text: t('المصروف لسه متسجل. التراجع منفعش.', 'The expense is still recorded. Undo failed.') });
+    }
+  };
   const files = () => ({
     ...view, clinicLabels, clinicLabel: clinicLabels.get(selectedClinic) ?? copy.allClinics,
     summary: view.sentence, expensesAvailable, copy, arabic, doctorName: user?.displayName,
@@ -142,6 +169,9 @@ export default function DailyFinancePage() {
                 )}
               </Box>
               <Stack direction="row" gap={1} flexWrap="wrap">
+                {report && expensesAvailable && (
+                  <Button variant="outlined" onClick={() => setAddingExpense(true)} sx={{ gap: 0.75 }}><AddRounded fontSize="small" />{t('إضافة مصروف', 'Add expense')}</Button>
+                )}
                 <Button onClick={refresh} disabled={!current} sx={{ gap: 0.75 }}><RefreshRounded fontSize="small" />{copy.refresh}</Button>
                 {report?.hasRecords && <>
                   <Button variant="outlined" onClick={download} sx={{ gap: 0.75 }}><DownloadRounded fontSize="small" />CSV</Button>
@@ -202,6 +232,7 @@ export default function DailyFinancePage() {
               <Box role="tabpanel" id="finance-panel" aria-labelledby={'finance-tab-' + section}>
                 {section === 'summary' && (
                   <FinanceSummary {...view} expensesAvailable={expensesAvailable} copy={copy} arabic={arabic}
+                    onAddExpense={() => setAddingExpense(true)}
                     onOpenBalances={() => setSection('open')} onReview={(value) => { setKind(value); setSection('log'); }} />
                 )}
                 {section === 'open' && <OpenBalances open={view.open} clinicLabels={clinicLabels} windowStart={current.windowStart} arabic={arabic} />}
@@ -213,6 +244,13 @@ export default function DailyFinancePage() {
             </>}
           </Stack>
         </Container>
+        {addingExpense && report && (
+          <AddExpenseDialog clinics={clinics.filter(({ id }) => id && id !== 'online_consultation')} clinic={selectedClinic} doctorUid={uid}
+            arabic={arabic} onClose={() => setAddingExpense(false)} onSaved={expenseSaved} />
+        )}
+        <Snackbar open={Boolean(saved)} autoHideDuration={saved?.id ? 10000 : 4000} message={saved?.text}
+          onClose={(_, reason) => { if (reason !== 'clickaway') setSaved(null); }}
+          action={saved?.id && <Button color="inherit" size="small" onClick={undoExpense}>{t('تراجع', 'Undo')}</Button>} />
       </Box>
     </AppLayout>
   );

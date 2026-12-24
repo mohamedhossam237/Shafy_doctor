@@ -18,9 +18,14 @@ dry for daily use.
 - Dental plan payments stay outside net (they may duplicate an appointment payment), with a notice.
 
 ## Non-goals
-Recording expenses here; cash/card split (not recorded on appointments); mobile app screen changes.
+Editing older expenses here; cash/card split (not recorded on appointments); mobile app screen changes.
 
 ## Builder's calls
 - The shared mobile calculation gains fields only; existing figures keep their meaning.
 - Prior figures come from running the same report on the preceding period.
 - No percentage when the earlier figure is zero or negative; the difference is shown instead.
+
+## Addition: recording expenses (requested 2026-12-24)
+- "Add expense" opens a form: amount, category, date (today or earlier), clinic or general, optional note.
+- Saves to the same `expenses` collection the assistant app writes; the page updates without reloading.
+- Undo right after saving. A refused or offline save says plainly that nothing was recorded.
